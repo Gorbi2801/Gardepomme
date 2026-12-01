@@ -12,7 +12,7 @@ function openIntendance() {
       <div class="form-grid">
         <div class="field full">
           <label for="int-name">Votre nom (pour l'historique)</label>
-          <input id="int-name" placeholder="ex : Haldor Blancerf" autocomplete="name">
+          <input id="int-name" placeholder="Prénom + Nom" autocomplete="name">
         </div>
         <div class="field full">
           <label for="int-pass">Mot de passe</label>
