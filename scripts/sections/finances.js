@@ -41,26 +41,19 @@ function isoWeekRange(wk) {
 }
 
 // ── Clôture automatique des semaines passées ─────────────────────────
-// Insère silencieusement dans gp_semaines toute semaine passée ayant des
-// opérations mais pas encore d'entrée d'archive. Retourne le nombre de
-// semaines clôturées.
 async function autoClosePastWeeks() {
   if (typeof canEdit !== 'function' || !canEdit('finances')) return 0;
   const { monday: curMon } = weekRange();
   const curKey     = isoWeek(curMon);
   const closedKeys = new Set((DB.semaines || []).map(s => s.semaine));
-
-  // Collecte les semaines passées qui ont des opérations
   const weekSet = new Set();
   for (const op of DB.operations || []) {
     if (!op.date_op) continue;
     const wk = isoWeek(new Date(op.date_op));
     if (wk < curKey) weekSet.add(wk);
   }
-
   const toClose = [...weekSet].filter(wk => !closedKeys.has(wk)).sort();
   if (!toClose.length) return 0;
-
   let count = 0;
   for (const wk of toClose) {
     try {
@@ -159,7 +152,7 @@ RENDERERS.finances = () => {
   const rec7    = opsP.filter(o => o.sens === 'Recette').reduce((s, o) => s + num(o.montant), 0);
   const dep7    = opsP.filter(o => o.sens === 'Dépense').reduce((s, o) => s + num(o.montant), 0);
 
-  const tabs = [['registre', 'Registre'], ['archives', 'Archives hebdomadaires']];
+  const peutVoirArchives = canEdit('finances') && currentAuthor() === 'Haldor';
 
   return `${sectionHead('Trésor de la baronnie', 'Les recettes et dépenses. Vue par défaut : depuis la dernière clôture manuelle.')}
   <div class="summary-strip">
@@ -167,10 +160,11 @@ RENDERERS.finances = () => {
     <div><span>Dépenses, période en cours</span><strong class="out">${septims(dep7)}</strong></div>
     <div><span>Résultat, période en cours</span><strong class="${rec7-dep7 >= 0 ? 'in' : 'out'}">${septimsSigned(rec7 - dep7)}</strong></div>
   </div>
-  <div class="tabs" role="tablist">
-    ${tabs.map(([k, l]) => `<button role="tab" aria-selected="${k === finTab}" class="tab${k === finTab ? ' active' : ''}" onclick="finSetTab('${k}')">${esc(l)}</button>`).join('')}
-  </div>
-  ${finTab === 'archives' ? renderArchives() : renderRegistre()}`;
+  ${peutVoirArchives ? `<div class="tabs" role="tablist">
+    <button role="tab" aria-selected="${finTab === 'registre'}" class="tab${finTab === 'registre' ? ' active' : ''}" onclick="finSetTab('registre')">Registre</button>
+    <button role="tab" aria-selected="${finTab === 'archives'}" class="tab${finTab === 'archives' ? ' active' : ''}" onclick="finSetTab('archives')">Archives hebdomadaires</button>
+  </div>` : ''}
+  ${peutVoirArchives && finTab === 'archives' ? renderArchives() : renderRegistre()}`;
 };
 
 function renderRegistre() {
@@ -257,11 +251,10 @@ function renderArchives() {
         <button class="btn btn-small btn-ghost" onclick="dlArchive('${s.id}')">Télécharger .txt</button>
       </td>
     </tr>`).join('');
-
   return `<div class="sheet">
     <div class="table-wrap"><table class="ledger">
-      <thead><tr><th>Semaine</th>${th('Recettes','num')}${th('Dépenses','num')}${th('Résultat','num')}${th('Solde final','num')}<th>Clôturée le</th><th class="actions">Fichier</th></tr></thead>
-      <tbody>${rows || emptyRow(7, 'Aucune semaine clôturée pour le moment.')}</tbody>
+      <thead><tr><th>Période</th>${th('Recettes','num')}${th('Dépenses','num')}${th('Résultat','num')}${th('Solde final','num')}<th>Clôturée le</th><th class="actions">Fichier</th></tr></thead>
+      <tbody>${rows || emptyRow(7, 'Aucune période clôturée pour le moment.')}</tbody>
     </table></div>
   </div>`;
 }
