@@ -239,30 +239,61 @@ function renderRegistre() {
 
 function renderArchives() {
   const sem = (DB.semaines || []).slice().sort((a, b) => b.semaine.localeCompare(a.semaine));
-  const rows = sem.map(s => `
-    <tr>
-      <td><strong>${esc(s.label)}</strong></td>
+  if (!sem.length) return `<div class="sheet"><div class="table-wrap"><table class="ledger">
+    <thead><tr><th>Période</th>${th('Recettes','num')}${th('Dépenses','num')}${th('Résultat','num')}${th('Solde final','num')}<th>Clôturée le</th><th class="actions">Fichier</th></tr></thead>
+    <tbody>${emptyRow(7, 'Aucune période clôturée pour le moment.')}</tbody>
+  </table></div></div>`;
+
+  const rows = sem.map((s, i) => {
+    const opsArch = (DB.operations || [])
+      .filter(o => o.date_op >= s.date_debut && o.date_op <= s.date_fin)
+      .sort((a, b) => a.date_op.localeCompare(b.date_op));
+    const detailId = `arch-ops-${i}`;
+    const opsRows = opsArch.map(o => `
+      <tr>
+        <td>${fmtDate(o.date_op)}</td>
+        <td><strong>${esc(o.libelle)}</strong>${o.details ? `<span class="note-inline">${esc(o.details)}</span>` : ''}</td>
+        <td><span class="pill">${esc(o.categorie)}</span></td>
+        <td class="muted-text">${esc(o.auteur || '—')}</td>
+        <td class="num in">${o.sens === 'Recette' ? septims(o.montant) : ''}</td>
+        <td class="num out">${o.sens === 'Dépense' ? septims(o.montant) : ''}</td>
+      </tr>`).join('');
+    return `
+    <tr style="cursor:pointer" onclick="const r=document.getElementById('${detailId}');r.style.display=r.style.display==='table-row'?'none':'table-row'">
+      <td><strong>${esc(s.label)}</strong><span class="muted-text" style="font-size:.8em;margin-left:.5rem">▸ ${opsArch.length} opération${opsArch.length !== 1 ? 's' : ''}</span></td>
       <td class="num in">${septims(s.recettes)}</td>
       <td class="num out">${septims(s.depenses)}</td>
       <td class="num ${num(s.resultat) >= 0 ? 'in' : 'out'}">${septimsSigned(s.resultat)}</td>
       <td class="num">${septims(s.solde_fin)}</td>
       <td class="muted-text">${fmtDate(s.closed_at)}</td>
       <td class="actions">
-        <button class="btn btn-small btn-ghost" onclick="dlArchive('${s.id}')">Télécharger .txt</button>
+        <button class="btn btn-small btn-ghost" onclick="event.stopPropagation();dlArchive('${s.id}')">Télécharger .txt</button>
       </td>
-    </tr>`).join('');
+    </tr>
+    <tr id="${detailId}" style="display:none">
+      <td colspan="7" style="padding:0">
+        ${opsArch.length
+          ? `<table class="ledger" style="margin:0;border-top:none;border-radius:0">
+              <thead><tr><th>Date</th><th>Libellé</th><th>Catégorie</th><th>Saisi par</th>${th('Recette','num')}${th('Dépense','num')}</tr></thead>
+              <tbody>${opsRows}</tbody>
+            </table>`
+          : `<p class="muted-text" style="padding:.8rem 1.2rem;margin:0">Aucune opération enregistrée sur cette période.</p>`}
+      </td>
+    </tr>`;
+  }).join('');
+
   return `<div class="sheet">
     <div class="table-wrap"><table class="ledger">
       <thead><tr><th>Période</th>${th('Recettes','num')}${th('Dépenses','num')}${th('Résultat','num')}${th('Solde final','num')}<th>Clôturée le</th><th class="actions">Fichier</th></tr></thead>
-      <tbody>${rows || emptyRow(7, 'Aucune période clôturée pour le moment.')}</tbody>
+      <tbody>${rows}</tbody>
     </table></div>
   </div>`;
 }
 
 // ── Clôture ──────────────────────────────────────────────────────────
 function genTxt(ops, solde, label, dateDebut, dateFin) {
-  const sep  = '═'.repeat(50);
-  const line = '─'.repeat(50);
+  const sep  = '═'.repeat(60);
+  const line = '─'.repeat(60);
   const pad  = (s, n) => String(s).padEnd(n);
   const padR = (s, n) => String(s).padStart(n);
 
@@ -271,8 +302,16 @@ function genTxt(ops, solde, label, dateDebut, dateFin) {
   const rec = recOps.reduce((s, o) => s + num(o.montant), 0);
   const dep = depOps.reduce((s, o) => s + num(o.montant), 0);
 
-  const ligneOp = o =>
-    `  ${pad(o.libelle.slice(0, 34), 35)} ${padR(num(o.montant).toLocaleString('fr-FR') + ' sept.', 13)}`;
+  const ligneOp = o => {
+    const d = o.date_op
+      ? `${o.date_op.slice(8, 10)}/${o.date_op.slice(5, 7)}`
+      : '     ';
+    const montant = padR(num(o.montant).toLocaleString('fr-FR') + ' sept.', 13);
+    let l = `  ${d}  ${pad(o.libelle.slice(0, 27), 27)}  ${pad(o.categorie || '', 8)} ${montant}`;
+    const extra = [o.details, o.auteur ? `par ${o.auteur}` : ''].filter(Boolean).join(' · ');
+    if (extra) l += `\n         └ ${extra}`;
+    return l;
+  };
 
   let txt = `${sep}\n`;
   txt += `  BARONNIE DE GARDEPOMME\n`;
@@ -282,11 +321,11 @@ function genTxt(ops, solde, label, dateDebut, dateFin) {
 
   txt += `RECETTES\n${line}\n`;
   txt += recOps.length ? recOps.map(ligneOp).join('\n') + '\n' : '  Aucune recette.\n';
-  txt += `${line}\n  ${pad('TOTAL RECETTES', 35)} ${padR(rec.toLocaleString('fr-FR') + ' sept.', 13)}\n\n`;
+  txt += `${line}\n  ${pad('TOTAL RECETTES', 44)} ${padR(rec.toLocaleString('fr-FR') + ' sept.', 13)}\n\n`;
 
   txt += `DÉPENSES\n${line}\n`;
   txt += depOps.length ? depOps.map(ligneOp).join('\n') + '\n' : '  Aucune dépense.\n';
-  txt += `${line}\n  ${pad('TOTAL DÉPENSES', 35)} ${padR(dep.toLocaleString('fr-FR') + ' sept.', 13)}\n\n`;
+  txt += `${line}\n  ${pad('TOTAL DÉPENSES', 44)} ${padR(dep.toLocaleString('fr-FR') + ' sept.', 13)}\n\n`;
 
   txt += `${sep}\n`;
   const res = rec - dep;
