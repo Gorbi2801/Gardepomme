@@ -68,7 +68,7 @@ function patenteAmount(secteur) { return AGREMENT_TARIFS[secteur] ?? 220; }
 
 function calculerTaille(benefice) {
   if (benefice <= 0) return 0;
-  const tranches = [[500,0],[1000,.10],[1000,.15],[1500,.25],[Infinity,.35]];
+  const tranches = [[500,0],[1000,.10],[1000,.20],[1500,.30],[Infinity,.40]];
   let reste = benefice, impot = 0;
   for (const [p, t] of tranches) {
     if (reste <= 0) break;
@@ -152,7 +152,7 @@ RENDERERS.impots = () => {
 
   // Tranches Taille
   const trancheRows = (() => {
-    const def = [[500,0],[1000,.10],[1000,.15],[1500,.25],[Infinity,.35]];
+    const def = [[500,0],[1000,.10],[1000,.20],[1500,.30],[Infinity,.40]];
     let reste = benefice;
     return def.map(([p,t],i) => {
       const part = Math.min(reste, p);
