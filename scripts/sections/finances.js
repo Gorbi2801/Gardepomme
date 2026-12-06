@@ -308,8 +308,15 @@ function genTxt(ops, solde, label, dateDebut, dateFin) {
       : '     ';
     const montant = padR(num(o.montant).toLocaleString('fr-FR') + ' sept.', 13);
     let l = `  ${d}  ${pad(o.libelle.slice(0, 27), 27)}  ${pad(o.categorie || '', 8)} ${montant}`;
-    const extra = [o.details, o.auteur ? `par ${o.auteur}` : ''].filter(Boolean).join(' · ');
-    if (extra) l += `\n         └ ${extra}`;
+    // Détails : chaque ligne réindentée ; auteur en dernière ligne
+    const detailLines = o.details
+      ? o.details.split('\n').map(s => s.trim()).filter(Boolean)
+      : [];
+    if (o.auteur) detailLines.push(`par ${o.auteur}`);
+    if (detailLines.length) {
+      l += `\n         └ ${detailLines[0]}`;
+      for (let i = 1; i < detailLines.length; i++) l += `\n           ${detailLines[i]}`;
+    }
     return l;
   };
 
