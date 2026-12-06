@@ -214,7 +214,7 @@ function renderRegistre() {
     ${weekLabel}
     ${toolbar({ section: 'finances', searchId: 'op-q', onSearch: 'filterOps()', filters,
       addLabel: 'Inscrire une opération', onAdd: 'editOp()',
-      extra: `<button class="btn btn-ghost" onclick="exportCsv('op-table','tresor_gardepomme.csv')">Exporter</button>${clotureBtn}` })}
+      extra: `<button class="btn btn-ghost" onclick="exportTxt()">Exporter .txt</button>${clotureBtn}` })}
     <div class="table-wrap"><table id="op-table" class="ledger">
       <thead><tr>
         ${th('Date')}${th('Libellé')}${th('Catégorie')}${th('Saisi par')}
@@ -382,6 +382,24 @@ function dlArchive(id) {
 // ── Actions ──────────────────────────────────────────────────────────
 function finSetTab(k) { finTab = k; renderActive(); }
 function finSetPeriode(p) { finPeriode = p; renderActive(); }
+function exportTxt() {
+  const ops = opsPeriode();
+  if (!ops.length) { toast('Aucune opération sur cette période.'); return; }
+  const datesTri = ops.map(o => o.date_op).filter(Boolean).sort();
+  const from  = datesTri[0];
+  const to    = datesTri[datesTri.length - 1];
+  const solde = soldeTresor();
+  const periodeLabels = {
+    semaine: 'Période en cours',
+    tout:    'Depuis le début',
+    '7j':   '7 derniers jours',
+    '30j':  '30 derniers jours',
+    mois:   'Ce mois-ci',
+  };
+  const label = periodeLabels[finPeriode] || finPeriode;
+  const { txt } = genTxt(ops, solde, label, from, to);
+  dlTxt(txt, `tresor_gardepomme_${from}_${to}.txt`);
+}
 function filterOps() {
   filterTable('op-tbody', 'op-q', {
     sens: document.getElementById('op-sens')?.value || '',
