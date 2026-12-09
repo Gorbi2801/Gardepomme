@@ -81,6 +81,8 @@ async function autoClosePastWeeks() {
 
 let finPeriode = 'semaine';  // défaut : semaine courante
 let finTab = 'registre';     // registre | archives
+let archSortKey = 'periode'; // tri des archives : periode | recettes | depenses | resultat | solde | cloture
+let archSortDir = 'desc';    // par défaut : période la plus récente en premier
 
 // ── Calcul de la semaine courante (lundi–dimanche) ──────────────────
 function weekRange(date) {
@@ -199,8 +201,8 @@ function renderRegistre() {
       <td><strong>${esc(o.libelle)}</strong>${o.details ? `<span class="note-inline">${esc(o.details)}</span>` : ''}</td>
       <td><span class="pill">${esc(o.categorie)}</span></td>
       <td class="muted-text">${esc(o.auteur || '—')}</td>
-      <td class="num in">${o.sens === 'Recette' ? septims(o.montant) : ''}</td>
-      <td class="num out">${o.sens === 'Dépense' ? septims(o.montant) : ''}</td>
+      <td class="num in" data-sort="${o.sens === 'Recette' ? num(o.montant) : ''}">${o.sens === 'Recette' ? septims(o.montant) : ''}</td>
+      <td class="num out" data-sort="${o.sens === 'Dépense' ? num(o.montant) : ''}">${o.sens === 'Dépense' ? septims(o.montant) : ''}</td>
       ${rowActions('finances', `editOp('${o.id}')`, `delOp('${o.id}')`)}
     </tr>`).join('');
 
@@ -237,14 +239,46 @@ function renderRegistre() {
   ${sectionHistory(['gp_operations'])}`;
 }
 
+// ── Archives : tri ───────────────────────────────────────────────────
+// Défaut : date de fin, la plus récente en premier. On ne trie PAS sur la clé
+// (les clés ISO "2026-W47" passeraient devant "2026-12-01_2026-12-06"), et on
+// n'utilise pas sortBy() d'ui.js : il déplacerait les lignes sans leur détail.
+const ARCH_SORTS = {
+  periode:  s => String(s.date_fin || s.date_debut || ''),
+  recettes: s => num(s.recettes),
+  depenses: s => num(s.depenses),
+  resultat: s => num(s.resultat),
+  solde:    s => num(s.solde_fin),
+  cloture:  s => Date.parse(s.closed_at) || 0,
+};
+function archSorted() {
+  const get = ARCH_SORTS[archSortKey] || ARCH_SORTS.periode;
+  const dir = archSortDir === 'asc' ? 1 : -1;
+  return (DB.semaines || []).slice().sort((a, b) => {
+    const va = get(a), vb = get(b);
+    const r = typeof va === 'number' ? va - vb : va.localeCompare(vb);
+    return r * dir                                                   // 1) colonne choisie
+      || String(b.date_fin || '').localeCompare(String(a.date_fin || ''))  // 2) égalité : plus récent d'abord
+      || (Date.parse(b.closed_at) || 0) - (Date.parse(a.closed_at) || 0);
+  });
+}
+function archSort(key) {
+  if (archSortKey === key) archSortDir = archSortDir === 'asc' ? 'desc' : 'asc';
+  else { archSortKey = key; archSortDir = 'asc'; }
+  renderActive();
+}
+function archTh(label, key, cls = '') {
+  const on = archSortKey === key;
+  return `<th class="${cls}"${on ? ` data-dir="${archSortDir}" aria-sort="${archSortDir === 'asc' ? 'ascending' : 'descending'}"` : ''}>`
+    + `<button class="th-sort" onclick="archSort('${key}')">${esc(label)}</button></th>`;
+}
+
 function renderArchives() {
-  // Tri par date (plus récente en premier), pas par clé : les clés ISO ("2026-W47")
-  // passeraient sinon devant les clôtures manuelles ("2026-12-01_2026-12-06").
-  const sem = (DB.semaines || []).slice().sort((a, b) =>
-    String(b.date_fin || b.date_debut || '').localeCompare(String(a.date_fin || a.date_debut || ''))
-    || String(b.closed_at || '').localeCompare(String(a.closed_at || '')));
+  const head = `<thead><tr>${archTh('Période', 'periode')}${archTh('Recettes', 'recettes', 'num')}${archTh('Dépenses', 'depenses', 'num')}`
+    + `${archTh('Résultat', 'resultat', 'num')}${archTh('Solde final', 'solde', 'num')}${archTh('Clôturée le', 'cloture')}<th class="actions">Fichier</th></tr></thead>`;
+  const sem = archSorted();
   if (!sem.length) return `<div class="sheet"><div class="table-wrap"><table class="ledger">
-    <thead><tr><th>Période</th>${th('Recettes','num')}${th('Dépenses','num')}${th('Résultat','num')}${th('Solde final','num')}<th>Clôturée le</th><th class="actions">Fichier</th></tr></thead>
+    ${head}
     <tbody>${emptyRow(7, 'Aucune période clôturée pour le moment.')}</tbody>
   </table></div></div>`;
 
@@ -253,14 +287,15 @@ function renderArchives() {
       .filter(o => o.date_op >= s.date_debut && o.date_op <= s.date_fin)
       .sort((a, b) => a.date_op.localeCompare(b.date_op));
     const detailId = `arch-ops-${i}`;
+    // data-s / data-sort : nécessaires au tri par en-tête (sortBy, ui.js)
     const opsRows = opsArch.map(o => `
-      <tr>
-        <td>${fmtDate(o.date_op)}</td>
+      <tr data-s="${esc(norm([o.libelle, o.categorie, o.details, o.auteur].join(' ')))}">
+        <td data-sort="${esc(o.date_op)}">${fmtDate(o.date_op)}</td>
         <td><strong>${esc(o.libelle)}</strong>${o.details ? `<span class="note-inline">${esc(o.details)}</span>` : ''}</td>
         <td><span class="pill">${esc(o.categorie)}</span></td>
         <td class="muted-text">${esc(o.auteur || '—')}</td>
-        <td class="num in">${o.sens === 'Recette' ? septims(o.montant) : ''}</td>
-        <td class="num out">${o.sens === 'Dépense' ? septims(o.montant) : ''}</td>
+        <td class="num in" data-sort="${o.sens === 'Recette' ? num(o.montant) : ''}">${o.sens === 'Recette' ? septims(o.montant) : ''}</td>
+        <td class="num out" data-sort="${o.sens === 'Dépense' ? num(o.montant) : ''}">${o.sens === 'Dépense' ? septims(o.montant) : ''}</td>
       </tr>`).join('');
     return `
     <tr style="cursor:pointer" onclick="const r=document.getElementById('${detailId}');r.style.display=r.style.display==='table-row'?'none':'table-row'">
@@ -278,7 +313,7 @@ function renderArchives() {
       <td colspan="7" style="padding:0">
         ${opsArch.length
           ? `<table class="ledger" style="margin:0;border-top:none;border-radius:0">
-              <thead><tr><th>Date</th><th>Libellé</th><th>Catégorie</th><th>Saisi par</th>${th('Recette','num')}${th('Dépense','num')}</tr></thead>
+              <thead><tr>${th('Date')}${th('Libellé')}${th('Catégorie')}${th('Saisi par')}${th('Recette','num')}${th('Dépense','num')}</tr></thead>
               <tbody>${opsRows}</tbody>
             </table>`
           : `<p class="muted-text" style="padding:.8rem 1.2rem;margin:0">Aucune opération enregistrée sur cette période.</p>`}
@@ -288,7 +323,7 @@ function renderArchives() {
 
   return `<div class="sheet">
     <div class="table-wrap"><table class="ledger">
-      <thead><tr><th>Période</th>${th('Recettes','num')}${th('Dépenses','num')}${th('Résultat','num')}${th('Solde final','num')}<th>Clôturée le</th><th class="actions">Fichier</th></tr></thead>
+      ${head}
       <tbody>${rows}</tbody>
     </table></div>
   </div>`;
