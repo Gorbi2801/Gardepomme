@@ -238,7 +238,11 @@ function renderRegistre() {
 }
 
 function renderArchives() {
-  const sem = (DB.semaines || []).slice().sort((a, b) => b.semaine.localeCompare(a.semaine));
+  // Tri par date (plus récente en premier), pas par clé : les clés ISO ("2026-W47")
+  // passeraient sinon devant les clôtures manuelles ("2026-12-01_2026-12-06").
+  const sem = (DB.semaines || []).slice().sort((a, b) =>
+    String(b.date_fin || b.date_debut || '').localeCompare(String(a.date_fin || a.date_debut || ''))
+    || String(b.closed_at || '').localeCompare(String(a.closed_at || '')));
   if (!sem.length) return `<div class="sheet"><div class="table-wrap"><table class="ledger">
     <thead><tr><th>Période</th>${th('Recettes','num')}${th('Dépenses','num')}${th('Résultat','num')}${th('Solde final','num')}<th>Clôturée le</th><th class="actions">Fichier</th></tr></thead>
     <tbody>${emptyRow(7, 'Aucune période clôturée pour le moment.')}</tbody>
@@ -349,35 +353,82 @@ function dlTxt(txt, filename) {
   a.click();
 }
 
-async function cloturerSemaine() {
-  if (!canEdit('finances')) return;
-  const from = periodeDebutCourante()
-    || [...DB.operations].sort((a, b) => a.date_op.localeCompare(b.date_op))[0]?.date_op
+// Début de la période à clôturer : lendemain de la dernière clôture manuelle,
+// à défaut la plus ancienne opération.
+function clotureDebut() {
+  return periodeDebutCourante()
+    || (DB.operations || []).map(o => o.date_op).filter(Boolean).sort()[0]
     || today();
-  const to   = today();
-  const ops  = DB.operations.filter(o => o.date_op >= from && o.date_op <= to);
-  const solde = soldeTresor();
-  const periodKey = `${from}_${to}`;
-  const label = `Période du ${fmtDate(from)} au ${fmtDate(to)}`;
+}
 
-  if (!await confirmBox(
-    `Clôturer la période en cours ?\n\n${ops.length} opération(s) du ${fmtDate(from)} au ${fmtDate(to)}. Un fichier .txt sera généré et les paiements de salaires réinitialisés.`,
-    'Clôturer la semaine'
-  )) return;
+// Aperçu en direct dans la fenêtre de clôture (nombre d'opérations concernées)
+function clotureApercu() {
+  const el = document.getElementById('cl-info');
+  const to = document.getElementById('cl-fin')?.value;
+  if (!el) return;
+  const from = clotureDebut();
+  if (!to) { el.textContent = ''; return; }
+  if (to < from) { el.textContent = `La date doit être le ${fmtDate(from)} ou après.`; return; }
+  const n = DB.operations.filter(o => o.date_op >= from && o.date_op <= to).length;
+  el.textContent = n
+    ? `${n} opération${n > 1 ? 's' : ''} du ${fmtDate(from)} au ${fmtDate(to)}.`
+    : 'Aucune opération sur cette période.';
+}
 
-  const { txt, rec, dep, res } = genTxt(ops, solde, label, from, to);
-  const filename = `tresor_gardepomme_${from}_${to}.txt`;
-  dlTxt(txt, filename);
+// Clôture la période en cours jusqu'à la date choisie (aujourd'hui par défaut).
+// Tout se passe dans la fenêtre : si l'enregistrement en base échoue, l'erreur
+// s'affiche dedans et RIEN n'est téléchargé ni réinitialisé (plus de clôture
+// « à moitié faite »). Le .txt n'est généré qu'une fois la clôture sauvegardée.
+function cloturerSemaine() {
+  if (!canEdit('finances')) return;
+  const from = clotureDebut();
+  openModal({
+    title: 'Clôturer la période',
+    body: `<p class="modal-text">La période en cours est archivée avec un fichier .txt,
+      et les paiements de salaires sont réinitialisés.</p>
+      <div class="form-grid">
+        <div class="field full">
+          <label for="cl-fin">Clôturer jusqu'au (inclus)</label>
+          <input id="cl-fin" type="date" value="${today()}" min="${from}" max="${today()}" oninput="clotureApercu()">
+          <small>Aujourd'hui par défaut ; choisis une date antérieure si tu clôtures en retard.</small>
+          <small id="cl-info"></small>
+        </div>
+      </div>`,
+    okLabel: 'Clôturer',
+    onOk: async () => {
+      const to = document.getElementById('cl-fin').value;
+      if (!to) return modalError('Choisis la date de fin de la période.');
+      if (to < from) return modalError(`La date de fin doit être le ${fmtDate(from)} ou après.`);
+      if (to > today()) return modalError('La date de fin ne peut pas être dans le futur.');
+      const ops = DB.operations.filter(o => o.date_op >= from && o.date_op <= to);
+      if (!ops.length) return modalError('Aucune opération sur cette période.');
 
-  const existing = DB.semaines?.find(s => s.semaine === periodKey);
-  const row = { semaine: periodKey, label, date_debut: from, date_fin: to,
-    recettes: rec, depenses: dep, resultat: res, solde_fin: solde,
-    contenu_txt: txt, closed_at: new Date().toISOString() };
-  if (existing) await apiUpdate('gp_semaines', existing.id, row);
-  else await apiInsert('gp_semaines', row);
-  clearSalairesPayes();
-  toast(`Période clôturée — ${filename} téléchargé.`);
-  await reload();
+      const solde     = soldeTresorAt(to);
+      const periodKey = `${from}_${to}`;
+      const label     = `Période du ${fmtDate(from)} au ${fmtDate(to)}`;
+      const { txt, rec, dep, res } = genTxt(ops, solde, label, from, to);
+      const row = { semaine: periodKey, label, date_debut: from, date_fin: to,
+        recettes: rec, depenses: dep, resultat: res, solde_fin: solde,
+        contenu_txt: txt, closed_at: new Date().toISOString() };
+
+      // 1) Enregistrement en base — une erreur remonte dans la fenêtre (modal-err)
+      const existing = DB.semaines?.find(s => s.semaine === periodKey);
+      if (existing) await apiUpdate('gp_semaines', existing.id, row);
+      else await apiInsert('gp_semaines', row);
+
+      // 2) Clôture sauvegardée : fichier, remise à zéro des salaires, rechargement
+      clearSalairesPayes();
+      const filename = `tresor_gardepomme_${from}_${to}.txt`;
+      dlTxt(txt, filename);
+      toast(`Période clôturée — ${filename} téléchargé.`);
+      try { await reload(); }
+      catch (e) {
+        console.error(e);
+        toast("Clôture enregistrée, mais l'affichage n'a pas pu se recharger : actualise la page.", 'err');
+      }
+    },
+  });
+  clotureApercu();
 }
 
 function dlArchive(id) {
