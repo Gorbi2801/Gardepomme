@@ -7,7 +7,7 @@ const COMMERCE_STATUTS = ['Ouvert', 'Suspendu', 'Fermé'];
 
 const COMMERCE_FIELDS = [
   { key: 'nom', label: 'Nom du commerce', required: true },
-  { key: 'activite', label: 'Activité', type: 'datalist', options: COMMERCE_ACTIVITES },
+  { key: 'activite', label: 'Activite', type: 'datalist', options: COMMERCE_ACTIVITES },
   { key: 'secteur', label: 'Secteur fiscal (Agrément)', type: 'select', options: SECTEURS_AGREMENT, hint: 'Détermine le forfait fixe de la Patente (Art. IV).' },
   { key: 'proprietaire', label: 'Propriétaire / gérant' },
   { key: 'emplacement', label: 'Emplacement' },
