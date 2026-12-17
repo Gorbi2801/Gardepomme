@@ -83,6 +83,7 @@ let finPeriode = 'semaine';  // défaut : semaine courante
 let finTab = 'registre';     // registre | archives
 let archSortKey = 'periode'; // tri des archives : periode | recettes | depenses | resultat | cloture
 let archSortDir = 'desc';    // par défaut : période la plus récente en premier
+const archOpen = new Set();  // ids (texte) des périodes dépliées : l'état survit au tri et aux enregistrements
 
 // ── Calcul de la semaine courante (lundi–dimanche) ──────────────────
 function weekRange(date) {
@@ -266,6 +267,14 @@ function archSort(key) {
   else { archSortKey = key; archSortDir = 'asc'; }
   renderActive();
 }
+// Déplie / replie le détail d'une période (et s'en souvient pour les prochains affichages)
+function archToggle(id) {
+  const r = document.getElementById('arch-ops-' + id);
+  if (!r) return;
+  const ouvrir = r.style.display !== 'table-row';
+  r.style.display = ouvrir ? 'table-row' : 'none';
+  if (ouvrir) archOpen.add(String(id)); else archOpen.delete(String(id));
+}
 function archTh(label, key, cls = '') {
   const on = archSortKey === key;
   return `<th class="${cls}"${on ? ` data-dir="${archSortDir}" aria-sort="${archSortDir === 'asc' ? 'ascending' : 'descending'}"` : ''}>`
@@ -273,6 +282,7 @@ function archTh(label, key, cls = '') {
 }
 
 function renderArchives() {
+  const edit = canEdit('finances');
   const head = `<thead><tr>${archTh('Période', 'periode')}${archTh('Recettes', 'recettes', 'num')}${archTh('Dépenses', 'depenses', 'num')}`
     + `${archTh('Résultat', 'resultat', 'num')}${archTh('Clôturée le', 'cloture')}<th class="actions">Fichier</th></tr></thead>`;
   const sem = archSorted();
@@ -281,11 +291,12 @@ function renderArchives() {
     <tbody>${emptyRow(6, 'Aucune période clôturée pour le moment.')}</tbody>
   </table></div></div>`;
 
-  const rows = sem.map((s, i) => {
+  const rows = sem.map(s => {
     const opsArch = (DB.operations || [])
       .filter(o => o.date_op >= s.date_debut && o.date_op <= s.date_fin)
       .sort((a, b) => a.date_op.localeCompare(b.date_op));
-    const detailId = `arch-ops-${i}`;
+    const sid = String(s.id);
+    const detailId = `arch-ops-${sid}`;
     // data-s / data-sort : nécessaires au tri par en-tête (sortBy, ui.js)
     const opsRows = opsArch.map(o => `
       <tr data-s="${esc(norm([o.libelle, o.categorie, o.details, o.auteur].join(' ')))}">
@@ -295,9 +306,10 @@ function renderArchives() {
         <td class="muted-text">${esc(o.auteur || '—')}</td>
         <td class="num in" data-sort="${o.sens === 'Recette' ? num(o.montant) : ''}">${o.sens === 'Recette' ? septims(o.montant) : ''}</td>
         <td class="num out" data-sort="${o.sens === 'Dépense' ? num(o.montant) : ''}">${o.sens === 'Dépense' ? septims(o.montant) : ''}</td>
+        ${edit ? `<td class="actions"><button class="icon-btn" title="Modifier cette opération" aria-label="Modifier cette opération" onclick="editOp('${o.id}')">✎</button></td>` : ''}
       </tr>`).join('');
     return `
-    <tr style="cursor:pointer" onclick="const r=document.getElementById('${detailId}');r.style.display=r.style.display==='table-row'?'none':'table-row'">
+    <tr style="cursor:pointer" onclick="archToggle('${sid}')">
       <td><strong>${esc(s.label)}</strong><span class="muted-text" style="font-size:.8em;margin-left:.5rem">▸ ${opsArch.length} opération${opsArch.length !== 1 ? 's' : ''}</span></td>
       <td class="num in">${septims(s.recettes)}</td>
       <td class="num out">${septims(s.depenses)}</td>
@@ -307,11 +319,11 @@ function renderArchives() {
         <button class="btn btn-small btn-ghost" onclick="event.stopPropagation();dlArchive('${s.id}')">Télécharger .txt</button>
       </td>
     </tr>
-    <tr id="${detailId}" style="display:none">
+    <tr id="${detailId}" style="display:${archOpen.has(sid) ? 'table-row' : 'none'}">
       <td colspan="6" style="padding:0">
         ${opsArch.length
           ? `<table class="ledger" style="margin:0;border-top:none;border-radius:0">
-              <thead><tr>${th('Date')}${th('Libellé')}${th('Catégorie')}${th('Saisi par')}${th('Recette','num')}${th('Dépense','num')}</tr></thead>
+              <thead><tr>${th('Date')}${th('Libellé')}${th('Catégorie')}${th('Saisi par')}${th('Recette','num')}${th('Dépense','num')}${edit ? '<th class="actions"><span class="sr-only">Actions</span></th>' : ''}</tr></thead>
               <tbody>${opsRows}</tbody>
             </table>`
           : `<p class="muted-text" style="padding:.8rem 1.2rem;margin:0">Aucune opération enregistrée sur cette période.</p>`}
@@ -475,6 +487,54 @@ function dlArchive(id) {
   dlTxt(sansSolde(s.contenu_txt), `tresor_gardepomme_${s.semaine}.txt`);
 }
 
+// ── Archives : recalcul après modification d'une opération ───────────
+// Une archive = totaux + .txt enregistrés à la clôture. Quand on ajoute, corrige ou
+// supprime une opération datée dans une période clôturée, on recalcule ces archives
+// (le solde final enregistré n'est plus affiché : il n'est pas touché).
+function archivesCouvrant(date) {
+  if (!date) return [];
+  return (DB.semaines || []).filter(s => s.date_debut && s.date_fin && date >= s.date_debut && date <= s.date_fin);
+}
+async function recalcArchives(dates) {
+  const touchees = [];
+  for (const d of dates || []) {
+    for (const s of archivesCouvrant(d)) if (!touchees.includes(s)) touchees.push(s);
+  }
+  let ok = 0, erreur = null;
+  for (const s of touchees) {
+    try {
+      const ops = (DB.operations || []).filter(o => o.date_op >= s.date_debut && o.date_op <= s.date_fin);
+      const { txt, rec, dep, res } = genTxt(ops, s.label, s.date_debut, s.date_fin);
+      const patch = { recettes: rec, depenses: dep, resultat: res, contenu_txt: txt };
+      await apiUpdate('gp_semaines', s.id, patch);
+      Object.assign(s, patch);
+      ok++;
+    } catch (e) {
+      console.error('[Gardepomme] Recalcul impossible pour', s.label, e);
+      erreur = erreur || e;
+    }
+  }
+  return { ok, erreur };
+}
+// Après l'enregistrement d'une opération : recharge, recalcule les archives concernées, réaffiche.
+// (Si le rechargement échoue, l'erreur s'affiche dans la fenêtre, comme avant.)
+async function afterOpChange(dates) {
+  await loadData();
+  const { ok, erreur } = await recalcArchives(dates);
+  renderActive();
+  if (erreur) toast(`Opération enregistrée, mais l'archive n'a pas pu être recalculée (${errMsg(erreur)}). Enregistre à nouveau l'opération pour réessayer.`, 'err');
+  else if (ok) toast(ok === 1 ? 'Archive recalculée (totaux et .txt).' : `${ok} archives recalculées (totaux et .txt).`);
+}
+// Dans la fenêtre de modification : prévient quand l'opération appartient à une période clôturée
+function noteArchive(row) {
+  const n = row ? archivesCouvrant(row.date_op).length : 0;
+  const body = document.getElementById('modal-body');
+  if (!n || !body) return;
+  body.insertAdjacentHTML('beforeend',
+    `<p class="muted-text" style="margin-top:.8rem;font-size:.9rem">Cette opération fait partie ${n > 1 ? 'de périodes clôturées' : "d'une période clôturée"} : à l'enregistrement, `
+    + `${n > 1 ? 'les totaux et les .txt des archives concernées seront recalculés' : "les totaux et le .txt de l'archive seront recalculés"}.</p>`);
+}
+
 // ── Actions ──────────────────────────────────────────────────────────
 function finSetTab(k) { finTab = k; renderActive(); }
 function finSetPeriode(p) { finPeriode = p; renderActive(); }
@@ -503,20 +563,29 @@ function filterOps() {
 }
 function editOp(id) {
   const row = id ? DB.operations.find(o => o.id === id) : null;
+  // Opération automatique (Salaires, Impôts, Taxes) : sa catégorie reste dans la liste, sinon
+  // le formulaire la remplacerait par « Vente » à l'enregistrement.
+  const fields = row?.categorie && !OP_CATEGORIES_MANUEL.includes(row.categorie)
+    ? OP_FIELDS.map(f => f.key === 'categorie' ? { ...f, options: [...f.options, row.categorie] } : f)
+    : OP_FIELDS;
+  let nouvelleDate = null;
   openEditor({
-    table: 'gp_operations', section: 'finances', title: 'opération', fields: OP_FIELDS, row,
+    table: 'gp_operations', section: 'finances', title: 'opération', fields, row,
     transform: d => {
+      nouvelleDate = d.date_op;
       const cat = d.categorie;
       let sens = sensFromCategorie(cat);
       if (!sens) {
-        // Amende : on demande le sens via un champ caché qu'on ajoute dynamiquement
+        // Amende : on demande le sens via un champ caché qu'on ajoute dynamiquement.
+        // Salaires / Impôts / Taxes : on garde le sens d'origine.
         const el = document.getElementById('f-amende-sens');
-        sens = el ? el.value : 'Recette';
+        sens = el ? el.value : (row && cat === row.categorie ? row.sens : 'Recette');
       }
       return { ...d, sens, auteur: currentAuthor() };
     },
-    after: reload,
-    onBodyReady: () => injectAmendeSens(row?.sens),
+    // recharge + recalcule les archives qui couvrent l'ancienne et la nouvelle date
+    after: () => afterOpChange([row?.date_op, nouvelleDate]),
+    onBodyReady: () => { injectAmendeSens(row?.sens); noteArchive(row); },
   });
 }
 
@@ -545,5 +614,5 @@ function toggleAmendeSens(cat, currentSens) {
 function delOp(id) {
   const o = DB.operations.find(x => x.id === id);
   removeRow({ table: 'gp_operations', section: 'finances', id,
-    label: `${o?.libelle} (${septims(o?.montant)})`, after: reload });
+    label: `${o?.libelle} (${septims(o?.montant)})`, after: () => afterOpChange([o?.date_op]) });
 }
