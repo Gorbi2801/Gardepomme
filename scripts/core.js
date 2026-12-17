@@ -72,7 +72,12 @@ function tauxTaxe() { return Math.max(0, num(DB.params.taux_taxe_commerce)); }
 // ── Droits ──────────────────────────────────────────────────────────
 function isLogged() { return _editMode; }
 function canEdit(section) { return _editMode; }
-function canSee(section) { return !!SECTIONS[section]; }
+function canSee(section) {
+  if (!SECTIONS[section]) return false;
+  // Historique : réservé à Haldor, en mode intendance (même règle que les archives du Trésor)
+  if (section === 'journal') return isLogged() && currentAuthor() === 'Haldor';
+  return true;
+}
 
 // ── API (supabase-js) ───────────────────────────────────────────────
 async function apiList(table, order = 'created_at', asc = true) {

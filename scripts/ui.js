@@ -70,7 +70,13 @@ function go(sec) {
 }
 
 function renderActive() {
-  if (!canSee(activeSection)) activeSection = 'accueil';
+  if (!canSee(activeSection)) {
+    // Section devenue inaccessible (lien #journal, ou on quitte le mode intendance depuis l'Historique) :
+    // retour au tableau de bord, menu et adresse remis d'équerre.
+    activeSection = 'accueil';
+    history.replaceState(null, '', '#accueil');
+    renderNav();
+  }
   const fn = RENDERERS[activeSection];
   document.getElementById('page').innerHTML = fn ? fn() : '';
   const after = RENDERERS[activeSection + ':after'];
