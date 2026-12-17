@@ -170,6 +170,14 @@ RENDERERS.finances = () => {
   ${peutVoirArchives && finTab === 'archives' ? renderArchives() : renderRegistre()}`;
 };
 
+// Détails d'une opération (registre ET dépliant des archives) : les retours à la ligne saisis
+// dans le formulaire sont conservés à l'affichage. `pre-line` garde les sauts de ligne et
+// replie les espaces ; le texte reste échappé (pas de HTML interprété).
+function detailsHtml(txt) {
+  const t = String(txt ?? '').replace(/\r\n?/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+  return t ? `<span class="note-inline" style="white-space:pre-line">${esc(t)}</span>` : '';
+}
+
 function renderRegistre() {
   const edit = canEdit('finances');
   const ops  = opsPeriode();
@@ -199,7 +207,7 @@ function renderRegistre() {
     <tr data-s="${esc(norm([o.libelle, o.categorie, o.details, o.auteur].join(' ')))}"
         data-sens="${esc(o.sens)}" data-cat="${esc(o.categorie)}">
       <td data-sort="${esc(o.date_op)}">${fmtDate(o.date_op)}</td>
-      <td><strong>${esc(o.libelle)}</strong>${o.details ? `<span class="note-inline">${esc(o.details)}</span>` : ''}</td>
+      <td><strong>${esc(o.libelle)}</strong>${detailsHtml(o.details)}</td>
       <td><span class="pill">${esc(o.categorie)}</span></td>
       <td class="muted-text">${esc(o.auteur || '—')}</td>
       <td class="num in" data-sort="${o.sens === 'Recette' ? num(o.montant) : ''}">${o.sens === 'Recette' ? septims(o.montant) : ''}</td>
@@ -301,7 +309,7 @@ function renderArchives() {
     const opsRows = opsArch.map(o => `
       <tr data-s="${esc(norm([o.libelle, o.categorie, o.details, o.auteur].join(' ')))}">
         <td data-sort="${esc(o.date_op)}">${fmtDate(o.date_op)}</td>
-        <td><strong>${esc(o.libelle)}</strong>${o.details ? `<span class="note-inline">${esc(o.details)}</span>` : ''}</td>
+        <td><strong>${esc(o.libelle)}</strong>${detailsHtml(o.details)}</td>
         <td><span class="pill">${esc(o.categorie)}</span></td>
         <td class="muted-text">${esc(o.auteur || '—')}</td>
         <td class="num in" data-sort="${o.sens === 'Recette' ? num(o.montant) : ''}">${o.sens === 'Recette' ? septims(o.montant) : ''}</td>
