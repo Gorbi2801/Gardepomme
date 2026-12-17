@@ -64,7 +64,7 @@ async function autoClosePastWeeks() {
       const solde   = soldeTresorAt(to);
       const weekNum = Number(wk.split('-W')[1]);
       const label   = `Semaine ${weekNum} — ${fmtDateShort(monday)} au ${fmtDateShort(sunday)} ${sunday.getFullYear()}`;
-      const { txt, rec, dep, res } = genTxt(ops, solde, label, from, to);
+      const { txt, rec, dep, res } = genTxt(ops, label, from, to);
       await apiInsert('gp_semaines', {
         semaine: wk, label, date_debut: from, date_fin: to,
         recettes: rec, depenses: dep, resultat: res,
@@ -81,7 +81,7 @@ async function autoClosePastWeeks() {
 
 let finPeriode = 'semaine';  // défaut : semaine courante
 let finTab = 'registre';     // registre | archives
-let archSortKey = 'periode'; // tri des archives : periode | recettes | depenses | resultat | solde | cloture
+let archSortKey = 'periode'; // tri des archives : periode | recettes | depenses | resultat | cloture
 let archSortDir = 'desc';    // par défaut : période la plus récente en premier
 
 // ── Calcul de la semaine courante (lundi–dimanche) ──────────────────
@@ -248,7 +248,6 @@ const ARCH_SORTS = {
   recettes: s => num(s.recettes),
   depenses: s => num(s.depenses),
   resultat: s => num(s.resultat),
-  solde:    s => num(s.solde_fin),
   cloture:  s => Date.parse(s.closed_at) || 0,
 };
 function archSorted() {
@@ -275,11 +274,11 @@ function archTh(label, key, cls = '') {
 
 function renderArchives() {
   const head = `<thead><tr>${archTh('Période', 'periode')}${archTh('Recettes', 'recettes', 'num')}${archTh('Dépenses', 'depenses', 'num')}`
-    + `${archTh('Résultat', 'resultat', 'num')}${archTh('Solde final', 'solde', 'num')}${archTh('Clôturée le', 'cloture')}<th class="actions">Fichier</th></tr></thead>`;
+    + `${archTh('Résultat', 'resultat', 'num')}${archTh('Clôturée le', 'cloture')}<th class="actions">Fichier</th></tr></thead>`;
   const sem = archSorted();
   if (!sem.length) return `<div class="sheet"><div class="table-wrap"><table class="ledger">
     ${head}
-    <tbody>${emptyRow(7, 'Aucune période clôturée pour le moment.')}</tbody>
+    <tbody>${emptyRow(6, 'Aucune période clôturée pour le moment.')}</tbody>
   </table></div></div>`;
 
   const rows = sem.map((s, i) => {
@@ -303,14 +302,13 @@ function renderArchives() {
       <td class="num in">${septims(s.recettes)}</td>
       <td class="num out">${septims(s.depenses)}</td>
       <td class="num ${num(s.resultat) >= 0 ? 'in' : 'out'}">${septimsSigned(s.resultat)}</td>
-      <td class="num">${septims(s.solde_fin)}</td>
       <td class="muted-text">${fmtDate(s.closed_at)}</td>
       <td class="actions">
         <button class="btn btn-small btn-ghost" onclick="event.stopPropagation();dlArchive('${s.id}')">Télécharger .txt</button>
       </td>
     </tr>
     <tr id="${detailId}" style="display:none">
-      <td colspan="7" style="padding:0">
+      <td colspan="6" style="padding:0">
         ${opsArch.length
           ? `<table class="ledger" style="margin:0;border-top:none;border-radius:0">
               <thead><tr>${th('Date')}${th('Libellé')}${th('Catégorie')}${th('Saisi par')}${th('Recette','num')}${th('Dépense','num')}</tr></thead>
@@ -330,7 +328,7 @@ function renderArchives() {
 }
 
 // ── Clôture ──────────────────────────────────────────────────────────
-function genTxt(ops, solde, label, dateDebut, dateFin) {
+function genTxt(ops, label, dateDebut, dateFin) {
   const sep  = '═'.repeat(60);
   const line = '─'.repeat(60);
   const pad  = (s, n) => String(s).padEnd(n);
@@ -376,7 +374,6 @@ function genTxt(ops, solde, label, dateDebut, dateFin) {
   txt += `${sep}\n`;
   const res = rec - dep;
   txt += `  RÉSULTAT DE LA SEMAINE : ${(res >= 0 ? '+' : '') + res.toLocaleString('fr-FR')} sept.\n`;
-  txt += `  SOLDE DU TRÉSOR (fin)  : ${solde.toLocaleString('fr-FR')} sept.\n`;
   txt += `${sep}\n`;
   return { txt, rec, dep, res };
 }
@@ -441,7 +438,7 @@ function cloturerSemaine() {
       const solde     = soldeTresorAt(to);
       const periodKey = `${from}_${to}`;
       const label     = `Période du ${fmtDate(from)} au ${fmtDate(to)}`;
-      const { txt, rec, dep, res } = genTxt(ops, solde, label, from, to);
+      const { txt, rec, dep, res } = genTxt(ops, label, from, to);
       const row = { semaine: periodKey, label, date_debut: from, date_fin: to,
         recettes: rec, depenses: dep, resultat: res, solde_fin: solde,
         contenu_txt: txt, closed_at: new Date().toISOString() };
@@ -466,10 +463,16 @@ function cloturerSemaine() {
   clotureApercu();
 }
 
+// Les .txt déjà enregistrés en base contiennent encore la ligne « SOLDE … » :
+// on l'enlève au téléchargement (seule une ligne de résumé, en début de ligne,
+// est retirée — jamais une opération ou un détail qui parlerait d'un solde).
+function sansSolde(txt) {
+  return String(txt || '').split('\n').filter(l => !/^ {0,4}solde\b/i.test(l)).join('\n');
+}
 function dlArchive(id) {
   const s = DB.semaines?.find(x => x.id === id);
   if (!s) return;
-  dlTxt(s.contenu_txt, `tresor_gardepomme_${s.semaine}.txt`);
+  dlTxt(sansSolde(s.contenu_txt), `tresor_gardepomme_${s.semaine}.txt`);
 }
 
 // ── Actions ──────────────────────────────────────────────────────────
@@ -481,7 +484,6 @@ function exportTxt() {
   const datesTri = ops.map(o => o.date_op).filter(Boolean).sort();
   const from  = datesTri[0];
   const to    = datesTri[datesTri.length - 1];
-  const solde = soldeTresor();
   const periodeLabels = {
     semaine: 'Période en cours',
     tout:    'Depuis le début',
@@ -490,7 +492,7 @@ function exportTxt() {
     mois:   'Ce mois-ci',
   };
   const label = periodeLabels[finPeriode] || finPeriode;
-  const { txt } = genTxt(ops, solde, label, from, to);
+  const { txt } = genTxt(ops, label, from, to);
   dlTxt(txt, `tresor_gardepomme_${from}_${to}.txt`);
 }
 function filterOps() {
