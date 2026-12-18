@@ -324,6 +324,7 @@ function renderArchives() {
       <td class="num ${num(s.resultat) >= 0 ? 'in' : 'out'}">${septimsSigned(s.resultat)}</td>
       <td class="muted-text">${fmtDate(s.closed_at)}</td>
       <td class="actions">
+        <button class="btn btn-small btn-ghost" onclick="event.stopPropagation();openTableau('${s.id}')">Voir le tableau</button>
         <button class="btn btn-small btn-ghost" onclick="event.stopPropagation();dlArchive('${s.id}')">Télécharger .txt</button>
       </td>
     </tr>
@@ -493,6 +494,169 @@ function dlArchive(id) {
   const s = DB.semaines?.find(x => x.id === id);
   if (!s) return;
   dlTxt(sansSolde(s.contenu_txt), `tresor_gardepomme_${s.semaine}.txt`);
+}
+
+// ── Tableau visuel d'une période clôturée (en plus du .txt) ──────────
+// Le contenu du .txt (recettes, dépenses, détails, auteurs, totaux, résultat) mis en page comme un
+// registre sur parchemin, signé et scellé (sceaux Blancerf et Gardepomme), téléchargeable en .png.
+// Comme le .txt recalculé et le dépliant, il part des opérations actuelles de la période.
+// Lecture seule : rien n'est écrit en base. Le style (classes .rg-* et .cr-*) est dans styles/main.css.
+const RG_LARGEUR = 720;                                          // largeur de l'image téléchargée (pixels CSS)
+const rg2 = v => Math.round(v * 100) / 100;                      // évite les 0,1 + 0,2 = 0,30000000000000004
+const rgNb = v => num(v).toLocaleString('fr-FR', { maximumFractionDigits: 2 }).replace(/\u202f/g, '\u00a0');   // espace insécable ordinaire : plus lisible que l'espace fine
+const rgArchive = id => (DB.semaines || []).find(x => String(x.id) === String(id));
+const RG_MOIS = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'];
+function rgJour(iso) {                                           // 'AAAA-MM-JJ' → '3 déc.' (sans fuseau horaire)
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(iso || ''));
+  return m && RG_MOIS[+m[2] - 1] ? `${+m[3]}\u00a0${RG_MOIS[+m[2] - 1]}` : '—';
+}
+
+// Les données du tableau : les mêmes que celles du .txt
+function tableauData(s) {
+  const iso = /^\d{4}-\d{2}-\d{2}$/;
+  const datesOk = iso.test(String(s.date_debut || '')) && iso.test(String(s.date_fin || '')) && s.date_debut <= s.date_fin;
+  // Ordre chronologique (à date égale, l'ordre du registre est gardé)
+  const ops = datesOk
+    ? (DB.operations || []).filter(o => o.date_op >= s.date_debut && o.date_op <= s.date_fin)
+        .sort((a, b) => String(a.date_op).localeCompare(String(b.date_op)))
+    : [];
+  const rec = ops.filter(o => o.sens === 'Recette');
+  const dep = ops.filter(o => o.sens === 'Dépense');
+  const total = l => rg2(l.reduce((t, o) => t + num(o.montant), 0));
+  // Sans dates exploitables on ne retrouve pas les opérations : on garde les totaux enregistrés à la clôture.
+  const totRec = datesOk ? total(rec) : rg2(num(s.recettes));
+  const totDep = datesOk ? total(dep) : rg2(num(s.depenses));
+  return { s, datesOk, rec, dep, totRec, totDep, res: rg2(totRec - totDep) };
+}
+
+// Une partie du registre (recettes ou dépenses). compact : écran étroit, la catégorie passe sous le libellé.
+function rgPartie(titre, liste, total, sens, compact) {
+  const cls = sens === 'Recette' ? 'rg-in' : 'rg-out';
+  const cols = compact ? 3 : 4;
+  const lignes = liste.length ? liste.map(o => {
+    const cat = String(o.categorie || '').trim();
+    // Détails comme dans le .txt : une ligne par retour à la ligne, lignes vides retirées, puis l'auteur
+    const details = String(o.details ?? '').replace(/\r\n?/g, '\n').split('\n').map(x => x.trim()).filter(Boolean);
+    return `
+        <tr>
+          <td class="rg-date">${rgJour(o.date_op)}</td>
+          <td class="rg-lib"><span class="rg-lib-nom">${esc(o.libelle || '—')}</span>`
+      + (o.auteur ? ` <span class="rg-auteur">par ${esc(o.auteur)}</span>` : '')
+      + (compact && cat ? ` <span class="rg-cat-inline">${esc(cat)}</span>` : '')
+      + (details.length ? ` <span class="rg-details">${details.map(esc).join('<br>')}</span>` : '')
+      + `</td>
+          ${compact ? '' : `<td class="rg-cat">${esc(cat)}</td>`}
+          <td class="rg-mt ${cls}">${rgNb(o.montant)}</td>
+        </tr>`;
+  }).join('') : `
+        <tr><td colspan="${cols}" class="rg-vide">${sens === 'Recette' ? 'Aucune recette.' : 'Aucune dépense.'}</td></tr>`;
+  return `
+    <section class="rg-section">
+      <h3 class="cr-section-title rg-section-titre"><span class="${cls}">${titre}</span> `
+    + `<span class="rg-compte">${liste.length} opération${liste.length > 1 ? 's' : ''}</span></h3>
+      <table class="rg-table">
+        <thead><tr><th class="rg-c-date">Date</th><th>Libellé</th>${compact ? '' : '<th class="rg-c-cat">Catégorie</th>'}<th class="rg-c-mt rg-mt">Septims</th></tr></thead>
+        <tbody>${lignes}
+        </tbody>
+        <tfoot><tr><td colspan="${cols - 1}" class="rg-tot-lib">Total des ${titre.toLowerCase()}</td><td class="rg-mt ${cls}">${rgNb(total)}</td></tr></tfoot>
+      </table>
+    </section>`;
+}
+
+// Le parchemin complet
+function tableauParchemin(d, { compact = false } = {}) {
+  const s = d.s;
+  const signe = d.res > 0 ? '+\u00a0' : d.res < 0 ? '−\u00a0' : '';
+  const clsRes = d.res > 0 ? 'rg-in' : d.res < 0 ? 'rg-out' : '';
+  const sansEsp = x => String(x || '').replace(/\s+/g, ' ');
+  const dates = d.datesOk && !sansEsp(s.label).includes(sansEsp(fmtDate(s.date_fin)))   // déjà dans le libellé : pas de doublon
+    ? `Du ${fmtDate(s.date_debut)} au ${fmtDate(s.date_fin)}` : '';
+  const arrete = s.closed_at && fmtDate(s.closed_at) !== '—' ? `Arrêté le ${fmtDate(s.closed_at)}, en` : 'Arrêté en';
+  return `
+  <div class="cr-parchment rg-parchment${compact ? ' rg-compact' : ''}">
+    <div class="cr-ornament">❧</div>
+    <h2 class="cr-title">Baronnie de Gardepomme</h2>
+    <p class="cr-subtitle">Registre de la trésorerie</p>
+    <div class="cr-divider"><span>✦</span></div>
+    <p class="rg-periode">${esc(s.label || '')}</p>
+    ${dates ? `<p class="rg-dates">${esc(dates)}</p>` : ''}
+    ${d.datesOk
+      ? rgPartie('Recettes', d.rec, d.totRec, 'Recette', compact) + rgPartie('Dépenses', d.dep, d.totDep, 'Dépense', compact)
+      : `<p class="rg-sans-detail">Le détail des opérations n'est pas disponible pour cette période : seuls les totaux enregistrés à la clôture sont repris.</p>`}
+    <div class="rg-resultat">
+      <span class="rg-resultat-lib">Résultat de la période</span>
+      <strong class="rg-resultat-val ${clsRes}">${signe}${rgNb(Math.abs(d.res))} <span class="rg-unite">septims</span></strong>
+      <span class="rg-resultat-calc"><span class="rg-n rg-in">${rgNb(d.totRec)}</span> de recettes − <span class="rg-n rg-out">${rgNb(d.totDep)}</span> de dépenses</span>
+    </div>
+    <div class="cr-divider"><span>✦</span></div>
+    <div class="rg-signature">
+      <img src="assets/blancerf_sceau.png" alt="Sceau des Blancerf" class="rg-sceau">
+      <p class="cr-footer">
+        ${arrete} la baronnie de Gardepomme, vassale du Comté de Bruma.
+        <span class="cr-footer-sig">Haldor Blancerf, Baron de Gardepomme</span>
+      </p>
+      <img src="assets/gardepomme_sceau.png" alt="Sceau de Gardepomme" class="rg-sceau">
+    </div>
+  </div>`;
+}
+
+// Fenêtre « Voir le tableau » (lecture seule : le bouton de gauche devient « Fermer »)
+function openTableau(id) {
+  const s = rgArchive(id);
+  if (!s) return;
+  const d = tableauData(s);
+  // Les totaux enregistrés à la clôture peuvent différer des opérations actuelles (opération saisie hors du livret…)
+  const ecart = d.datesOk && (Math.abs(num(s.recettes) - d.totRec) > 0.005 || Math.abs(num(s.depenses) - d.totDep) > 0.005);
+  const note = ecart
+    ? `<p class="muted-text rg-note">Les totaux du tableau des archives (recettes ${esc(septims(s.recettes))}, dépenses ${esc(septims(s.depenses))}) ne correspondent plus aux opérations actuelles de la période : ce registre utilise les opérations actuelles. `
+      + `Enregistre à nouveau une opération de la période pour mettre l'archive (et son .txt) à jour.</p>`
+    : '';
+  const fermer = document.querySelector('#modal footer .btn-ghost');
+  openModal({
+    title: 'Registre de la période',
+    wide: true,
+    body: `<div class="cr-toolbar"><button class="btn btn-primary" onclick="exportTableauPng('${s.id}')">Télécharger .png</button></div>`
+      + tableauParchemin(d, { compact: window.innerWidth < 720 }) + note,
+    onCancel: () => { if (fermer) fermer.textContent = 'Annuler'; },
+  });
+  if (fermer) { fermer.textContent = 'Fermer'; setTimeout(() => fermer.focus(), 60); }
+}
+
+// Télécharge le tableau en image : on le dessine hors écran à largeur et taille de texte fixes,
+// pour que l'image soit toujours la même, sur téléphone comme sur ordinateur.
+async function exportTableauPng(id) {
+  const s = rgArchive(id);
+  if (!s) return;
+  if (typeof html2canvas === 'undefined') { toast("Export indisponible : la bibliothèque d'image n'est pas chargée.", 'err'); return; }
+  toast("Génération de l'image…");
+  const hote = document.createElement('div');
+  hote.setAttribute('aria-hidden', 'true');
+  hote.style.cssText = `position:fixed;left:-10000px;top:0;width:${RG_LARGEUR}px;pointer-events:none`;
+  hote.innerHTML = tableauParchemin(tableauData(s), { compact: false });
+  document.body.appendChild(hote);
+  try {
+    const el = hote.firstElementChild;
+    el.style.cssText = `width:${RG_LARGEUR}px;max-width:none;margin:0;box-shadow:none;font-size:17px`;
+    await Promise.all([
+      document.fonts?.ready,
+      ...[...hote.querySelectorAll('img')].map(img => (img.decode ? img.decode().catch(() => {}) : null)),
+    ]);
+    // Très longue période : on réduit la résolution pour rester sous la taille maximale d'une image du navigateur
+    const scale = Math.max(1, Math.min(2, 30000 / Math.max(1, el.offsetHeight)));
+    const canvas = await html2canvas(el, { backgroundColor: '#F7EDCC', scale, useCORS: true, allowTaint: true, logging: false });
+    const a = document.createElement('a');
+    a.href = canvas.toDataURL('image/png');
+    a.download = `tresor_gardepomme_${String(s.semaine || s.date_debut || 'periode').replace(/[^\w.-]+/g, '_')}.png`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    toast('Image téléchargée.');
+  } catch (e) {
+    console.error('[Gardepomme] Export du tableau impossible', e);
+    toast("Erreur lors de la génération de l'image.", 'err');
+  } finally {
+    hote.remove();
+  }
 }
 
 // ── Archives : recalcul après modification d'une opération ───────────

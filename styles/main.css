@@ -450,3 +450,88 @@ th.center { text-align: center; }
   width:110px; height:110px; object-fit:contain;
   filter:drop-shadow(0 2px 6px rgba(0,0,0,.3));
 }
+
+/* ── Tableau visuel des archives (registre sur parchemin, même style que le compte rendu du catalogue) ── */
+.cr-parchment.rg-parchment { max-width:720px; }
+.rg-in  { color:#3E5B3B; }
+.rg-out { color:#9A2A22; }
+.rg-n   { font-family:var(--font-sc); font-weight:500; font-style:normal; }   /* chiffres alignés, aussi dans l'image */
+
+.rg-periode {
+  text-align:center; font-family:var(--font-sc); font-weight:700; font-size:1.15rem;
+  letter-spacing:.04em; color:#2A1F0A;
+}
+.rg-dates { text-align:center; font-style:italic; font-size:.92rem; color:#5C4A1A; margin-top:.1rem; }
+.rg-parchment .rg-section:first-of-type, .rg-sans-detail { margin-top:1.5rem; }
+.rg-sans-detail { text-align:center; font-style:italic; color:#5C4A1A; margin:1rem 0; }
+
+/* Recettes / dépenses */
+.rg-section { margin-bottom:1.7rem; }
+.rg-section-titre { display:flex; justify-content:space-between; align-items:baseline; gap:1rem; }
+.rg-compte {
+  font-family:var(--font); font-weight:400; font-style:italic; font-size:.85rem;
+  text-transform:none; letter-spacing:0; color:#5C4A1A;
+}
+.rg-table { width:100%; border-collapse:collapse; table-layout:fixed; }
+.rg-table th {
+  font-family:var(--font-sc); font-weight:700; font-size:.76rem; text-transform:uppercase;
+  letter-spacing:.07em; color:#5C4A1A; text-align:left; padding:.25rem .45rem .3rem;
+  border-bottom:1px solid #C8A83A;
+}
+.rg-table td {
+  padding:.45rem .45rem; vertical-align:top; font-size:.95rem; line-height:1.35;
+  border-bottom:1px solid rgba(139,105,20,.2);
+}
+.rg-c-date { width:4.6rem; }
+.rg-c-cat  { width:5.8rem; }
+.rg-c-mt   { width:5.8rem; }
+.rg-table .rg-mt { text-align:right; }
+.rg-table td.rg-mt { font-family:var(--font-sc); font-weight:500; white-space:nowrap; }
+.rg-date { font-family:var(--font-sc); font-weight:500; color:#5C4A1A; white-space:nowrap; }
+.rg-lib { overflow-wrap:anywhere; }
+.rg-lib-nom { font-weight:700; color:#2A1F0A; }
+.rg-auteur  { margin-left:.25rem; font-style:italic; font-size:.8rem; color:#7A6530; white-space:nowrap; }
+.rg-details { display:block; margin-top:.12rem; font-style:italic; font-size:.88rem; line-height:1.35; color:#4A3A12; }
+.rg-cat { font-style:italic; color:#5C4A1A; overflow-wrap:anywhere; }
+.rg-cat-inline {
+  display:inline-block; font-family:var(--font-sc); font-weight:500; font-size:.78rem; letter-spacing:.04em;
+  color:#5C4A1A; border:1px solid rgba(139,105,20,.45); border-radius:3px; padding:0 .3em; margin-left:.2rem;
+}
+.rg-vide { text-align:center; font-style:italic; color:#5C4A1A; }
+.rg-table tfoot td {
+  border-bottom:none; border-top:3px double #8B6914; padding-top:.45rem; vertical-align:baseline;
+  font-family:var(--font-sc); font-weight:700;
+}
+.rg-table tfoot td.rg-mt { font-weight:700; }
+.rg-table td.rg-tot-lib { text-align:right; font-size:.85rem; letter-spacing:.07em; text-transform:uppercase; color:#2A1F0A; }
+
+/* Résultat */
+.rg-resultat {
+  text-align:center; max-width:25rem; margin:2rem auto 1.4rem; padding:.85rem 1rem .8rem;
+  border:3px double #8B6914; background:rgba(139,105,20,.07);
+}
+.rg-resultat-lib {
+  display:block; font-family:var(--font-sc); font-weight:700; font-size:.82rem;
+  letter-spacing:.1em; text-transform:uppercase; color:#5C4A1A;
+}
+.rg-resultat-val { display:block; font-family:var(--font-sc); font-weight:700; font-size:1.9rem; line-height:1.25; margin:.15rem 0 .1rem; }
+.rg-unite { font-size:.55em; letter-spacing:.04em; }
+.rg-resultat-calc { display:block; font-style:italic; font-size:.88rem; color:#5C4A1A; }
+
+/* Signature entre les deux sceaux */
+.rg-signature { display:flex; align-items:center; justify-content:center; gap:1.1rem; margin-top:1.1rem; }
+.rg-signature .cr-footer { margin:0; flex:0 1 22rem; }
+.rg-sceau { flex:none; width:104px; height:104px; object-fit:contain; filter:drop-shadow(0 2px 6px rgba(0,0,0,.3)); }
+.rg-note { margin-top:1rem; font-size:.92rem; }
+
+/* Écran étroit (le .png téléchargé garde toujours la mise en page complète) */
+.cr-parchment.rg-compact { padding:1.6rem 1rem; }
+.rg-compact .cr-title { font-size:1.45rem; }
+.rg-compact .rg-table td { padding:.4rem .3rem; }
+.rg-compact .rg-table th { padding-left:.3rem; padding-right:.3rem; }
+.rg-compact .rg-c-date { width:3.9rem; }
+.rg-compact .rg-c-mt { width:4.7rem; }
+.rg-compact .rg-date { font-size:.85rem; }
+.rg-compact .rg-signature { flex-wrap:wrap; gap:.6rem 1.6rem; }
+.rg-compact .rg-signature .cr-footer { order:-1; flex-basis:100%; }
+.rg-compact .rg-sceau { width:78px; height:78px; }
