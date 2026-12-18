@@ -574,10 +574,9 @@ function tableauParchemin(d, { compact = false } = {}) {
   const arrete = s.closed_at && fmtDate(s.closed_at) !== '—' ? `Arrêté le ${fmtDate(s.closed_at)}, en` : 'Arrêté en';
   return `
   <div class="cr-parchment rg-parchment${compact ? ' rg-compact' : ''}">
-    <div class="cr-ornament">❧</div>
     <h2 class="cr-title">Baronnie de Gardepomme</h2>
     <p class="cr-subtitle">Registre de la trésorerie</p>
-    <div class="cr-divider"><span>✦</span></div>
+    <div class="rg-filet"></div>
     <p class="rg-periode">${esc(s.label || '')}</p>
     ${dates ? `<p class="rg-dates">${esc(dates)}</p>` : ''}
     ${d.datesOk
@@ -588,7 +587,7 @@ function tableauParchemin(d, { compact = false } = {}) {
       <strong class="rg-resultat-val ${clsRes}">${signe}${rgNb(Math.abs(d.res))} <span class="rg-unite">septims</span></strong>
       <span class="rg-resultat-calc"><span class="rg-n rg-in">${rgNb(d.totRec)}</span> de recettes − <span class="rg-n rg-out">${rgNb(d.totDep)}</span> de dépenses</span>
     </div>
-    <div class="cr-divider"><span>✦</span></div>
+    <div class="rg-filet"></div>
     <div class="rg-signature">
       <img src="assets/blancerf_sceau.png" alt="Sceau des Blancerf" class="rg-sceau">
       <p class="cr-footer">

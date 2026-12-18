@@ -457,6 +457,7 @@ th.center { text-align: center; }
 .rg-out { color:#9A2A22; }
 .rg-n   { font-family:var(--font-sc); font-weight:500; font-style:normal; }   /* chiffres alignés, aussi dans l'image */
 
+.rg-filet { height:0; border-top:3px double #8B6914; margin:1.1rem 0; }   /* filet sans symbole */
 .rg-periode {
   text-align:center; font-family:var(--font-sc); font-weight:700; font-size:1.15rem;
   letter-spacing:.04em; color:#2A1F0A;
