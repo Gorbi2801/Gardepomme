@@ -88,7 +88,8 @@ function renderSessionUI() {
   const box = document.getElementById('session-box');
   document.body.classList.toggle('is-logged', _editMode);
   if (!_editMode) {
-    box.innerHTML = `<div class="session-btns">
+    box.innerHTML = `<p class="session-mode">Consultation libre</p>
+    <div class="session-btns">
       <button class="btn btn-ghost" onclick="openIntendance()">${MODES.intendance.bouton}</button>
       <button class="btn btn-ghost" onclick="openAlchimie()">${MODES.alchimie.bouton}</button>
     </div>`;

@@ -58,6 +58,25 @@ async function loadAlchimie() {
 // Recharge les données puis ré-affiche la section courante (après une écriture)
 async function reload() { await loadData(); renderActive(); }
 
+// Petites icônes dessinées au trait (or sur le cuir), une par section
+const NAV_ICONS = {
+  accueil:   '<path d="M12 3l2.4 6.6L21 12l-6.6 2.4L12 21l-2.4-6.6L3 12l6.6-2.4z"/>',
+  effectifs: '<circle cx="9" cy="8" r="3"/><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6"/><circle cx="17" cy="9" r="2.4"/><path d="M15.6 14.2c3 .3 5.4 2.7 5.4 5.8"/>',
+  commerces: '<path d="M3 9l2-5h14l2 5"/><path d="M3 9a3 3 0 0 0 6 0 3 3 0 0 0 6 0 3 3 0 0 0 6 0"/><path d="M5 12v8h14v-8M10 20v-5h4v5"/>',
+  codex:     '<path d="M12 6c-2-1.5-5-2-8-1.5V19c3-.5 6 0 8 1.5 2-1.5 5-2 8-1.5V4.5c-3-.5-6 0-8 1.5zM12 6v14.5"/>',
+  finances:  '<path d="M8.5 5h7l-1.5 3.6c3.2 1.4 5.5 4.6 5.5 7.6 0 2.6-2 4.8-4.6 4.8H9.1c-2.6 0-4.6-2.2-4.6-4.8 0-3 2.3-6.2 5.5-7.6zM10 8.6h4"/>',
+  impots:    '<path d="M12 4v16M7.5 20h9M5 7h14M5 7l-3 6a3 3 0 0 0 6 0zM19 7l-3 6a3 3 0 0 0 6 0z"/>',
+  contrats:  '<path d="M6 4h11a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6M9 9h6M9 12.5h6"/><circle cx="15" cy="17" r="2" fill="currentColor"/>',
+  catalogue: '<path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1"/><circle cx="4.5" cy="12" r="1"/><circle cx="4.5" cy="18" r="1"/>',
+  recettes:  '<path d="M3.5 11h17a8.5 8.5 0 0 1-17 0zM8 20.5h8M13 11l5.5-7.5"/>',
+  journal:   '<circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3.5 2"/>',
+  alch_commandes: '<path d="M20 3.5C12 4.5 7 9.5 5 19M20 3.5c-1 6-5 10.5-11 11.5M4 20.5l2-2"/>',
+  alch_stock:     '<path d="M9 3h6M10 3v6l-5 9a2 2 0 0 0 1.7 3h10.6a2 2 0 0 0 1.7-3l-5-9V3M7.4 15h9.2"/>',
+};
+function navIcon(k) {
+  return `<svg class="nav-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${NAV_ICONS[k] || NAV_ICONS.accueil}</svg>`;
+}
+
 function renderNav() {
   const nav = document.getElementById('nav');
   let groupe = '';
@@ -67,10 +86,29 @@ function renderNav() {
     const sep = s.groupe && s.groupe !== groupe ? `<p class="nav-sep">${esc(s.groupe)}</p>` : '';
     groupe = s.groupe || '';
     return `${sep}<button class="nav-btn${k === activeSection ? ' active' : ''}" onclick="go('${k}')"${k === activeSection ? ' aria-current="page"' : ''}>
-      <span>${esc(s.label)}</span>${badge ? `<span class="nav-badge">${badge}</span>` : ''}${canEdit(k) && s.editable ? '<span class="nav-pen" title="Tu peux modifier cette section">✎</span>' : ''}
+      ${navIcon(k)}<span>${esc(s.label)}</span>${badge ? `<span class="nav-badge">${badge}</span>` : ''}${canEdit(k) && s.editable ? '<span class="nav-pen" title="Tu peux modifier cette section">✎</span>' : ''}
     </button>`;
   }).join('');
+  // Sur téléphone, les signets défilent sur le côté : on amène celui de la page ouverte au milieu
+  ajusterCouverture();
+  const actif = nav.querySelector('.nav-btn.active');
+  if (actif && nav.scrollWidth > nav.clientWidth + 1) {
+    nav.scrollLeft = actif.offsetLeft - nav.offsetLeft - (nav.clientWidth - actif.offsetWidth) / 2;
+  }
 }
+
+// Sur un écran d'ordinateur peu haut, le menu ne tient pas dans la couverture : la liste des sections
+// défile alors (sinon tout reste fixe et le signet de la page ouverte dépasse sur le livre)
+function ajusterCouverture() {
+  const c = document.querySelector('.couverture');
+  if (!c) return;
+  c.classList.remove('defile');
+  if (window.matchMedia?.('(max-width: 800px)').matches) return;
+  if (c.scrollHeight > c.clientHeight + 1) c.classList.add('defile');
+}
+let _couvRaf = 0;
+window.addEventListener('resize', () => { cancelAnimationFrame(_couvRaf); _couvRaf = requestAnimationFrame(ajusterCouverture); });
+document.fonts?.ready.then(ajusterCouverture);
 
 function navBadge(k) {
   if (k === 'impots') {
@@ -89,6 +127,7 @@ function go(sec) {
   document.getElementById('page').focus({ preventScroll: true });
   window.scrollTo({ top: 0 });
   document.body.classList.remove('nav-open');
+  document.querySelector('.nav-toggle')?.setAttribute('aria-expanded', 'false');
 }
 
 function renderActive() {
@@ -100,9 +139,16 @@ function renderActive() {
     renderNav();
   }
   const fn = RENDERERS[activeSection];
-  document.getElementById('page').innerHTML = fn ? fn() : '';
+  document.getElementById('page').innerHTML = fn ? folioHead() + fn() : '';
   const after = RENDERERS[activeSection + ':after'];
   if (after) after();
+}
+
+// En-tête courant de chaque page du registre : date du jour, titre, numéro de folio (fixe par section)
+const ROMAINS = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII', 'XIII', 'XIV', 'XV', 'XVI', 'XVII', 'XVIII', 'XIX', 'XX'];
+function folioHead() {
+  const n = Object.keys(SECTIONS).indexOf(activeSection);
+  return `<p class="folio"><span>${fmtDate(today())}</span><span class="folio-titre">Registre de la baronnie de Gardepomme</span><span>Folio ${ROMAINS[n] || n + 1}</span></p>`;
 }
 
 function sectionHead(title, lead) {
@@ -153,4 +199,7 @@ function exportCsv(tableId, filename) {
   a.click();
 }
 
-function toggleNav() { document.body.classList.toggle('nav-open'); }
+function toggleNav() {
+  const open = document.body.classList.toggle('nav-open');
+  document.querySelector('.nav-toggle')?.setAttribute('aria-expanded', String(open));
+}

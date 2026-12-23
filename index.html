@@ -9,26 +9,34 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Alegreya:ital,wght@0,400;0,500;0,700;1,400&family=Alegreya+SC:wght@500;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles/main.css?v=20261223b">
+<link rel="stylesheet" href="styles/main.css?v=20261224a">
 </head>
 <body>
 <a class="skip" href="#page">Aller au contenu</a>
 
 <div class="layout">
   <aside class="sidebar">
-    <div class="brand">
-      <img src="assets/blason.png" alt="Blason de Gardepomme" width="48" height="48" style="object-fit:contain">
-      <div>
-        <h1>Gardepomme</h1>
-        <p>Livret de la baronnie</p>
+    <div class="couverture">
+      <div class="brand">
+        <img src="assets/gardepomme_sceau_mini.png" alt="Sceau de Gardepomme" width="88" height="88">
+        <div>
+          <h1>Gardepomme</h1>
+          <p>Registre de la baronnie</p>
+        </div>
+        <svg class="brand-orne" width="150" height="12" viewBox="0 0 150 12" aria-hidden="true"><path d="M0 6H62M88 6H150" stroke="#A8833A" stroke-width="1"/><path d="M75 1l5 5-5 5-5-5z" fill="#C9A24E"/><circle cx="64" cy="6" r="1.6" fill="#C9A24E"/><circle cx="86" cy="6" r="1.6" fill="#C9A24E"/></svg>
+        <button class="nav-toggle" onclick="toggleNav()" aria-label="Afficher toutes les sections" aria-expanded="false">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+        </button>
       </div>
-      <button class="nav-toggle" onclick="toggleNav()" aria-label="Afficher le menu">☰</button>
+      <nav id="nav" class="nav" aria-label="Sections du livret"></nav>
+      <div id="session-box" class="session-box"></div>
     </div>
-    <nav id="nav" class="nav" aria-label="Sections du livret"></nav>
-    <div id="session-box" class="session-box"></div>
   </aside>
 
-  <main id="page" class="page" tabindex="-1"></main>
+  <div class="livre">
+    <div class="rubans" aria-hidden="true"><span></span><span></span></div>
+    <main id="page" class="page" tabindex="-1"></main>
+  </div>
 </div>
 
 <div id="modal" class="modal" hidden>
@@ -50,8 +58,8 @@
 <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script src="scripts/core.js?v=20261223b"></script>
-<script src="scripts/auth.js?v=20261223b"></script>
-<script src="scripts/ui.js?v=20261223a"></script>
+<script src="scripts/auth.js?v=20261224a"></script>
+<script src="scripts/ui.js?v=20261224a"></script>
 <script src="scripts/sections/journal.js?v=20261223b"></script>
 <script src="scripts/sections/effectifs.js?v=20261109c"></script>
 <script src="scripts/sections/commerces.js?v=20261109c"></script>
@@ -62,7 +70,7 @@
 <script src="scripts/sections/catalogue.js?v=20261109c"></script>
 <script src="scripts/sections/recettes.js?v=20261109c"></script>
 <script src="scripts/sections/alchimie.js?v=20261223a"></script>
-<script src="scripts/sections/accueil.js?v=20261109j"></script>
+<script src="scripts/sections/accueil.js?v=20261224a"></script>
 <script src="scripts/sections/comptes.js?v=20261109c"></script>
 <script src="scripts/bootstrap.js?v=20261109c"></script>
 </body>
