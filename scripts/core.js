@@ -17,6 +17,9 @@ const SECTIONS = {
   catalogue: { label: 'Catalogue', editable: true },
   recettes:  { label: 'Recettes', editable: true },
   journal:   { label: 'Historique' },
+  // « groupe » : titre de séparation affiché dans le menu avant la première section du groupe
+  alch_commandes: { label: 'Contrats & commandes', editable: true, groupe: "Boutique d'Alchimie" },
+  alch_stock:     { label: 'Stock & éventaire',    editable: true, groupe: "Boutique d'Alchimie" },
 };
 
 const CFG = window.GardepommeConfig;
@@ -30,16 +33,20 @@ const TABLE_SECTION = {
   gp_membres: 'effectifs', gp_commerces: 'commerces', gp_lois: 'codex',
   gp_operations: 'finances', gp_catalogue: 'finances',
   gp_impots: 'impots', gp_parametres: 'impots',
+  gp_alch_stock: 'alch_stock', gp_alch_contrats: 'alch_commandes', gp_alch_achats: 'alch_commandes', gp_alch_commandes: 'alch_commandes',
 };
 const TABLE_LABEL = {
   gp_membres: 'Effectifs', gp_commerces: 'Commerces', gp_lois: 'Codex',
   gp_operations: 'Trésor', gp_catalogue: 'Catalogue',
   gp_impots: 'Impôts', gp_parametres: 'Paramètres',
+  gp_alch_stock: 'Alchimie — stock', gp_alch_contrats: 'Alchimie — contrats', gp_alch_achats: 'Alchimie — achats', gp_alch_commandes: 'Alchimie — commandes',
 };
 
 // Données en mémoire, rechargées par section
 const DB = {
   membres: [], commerces: [], lois: [], operations: [], impots: [], recettes: [], semaines: [], agrements: [], contrats: [], catalogue: [],
+  // Boutique d'Alchimie (alchOk = false tant que le script SQL n'a pas été exécuté)
+  alchStock: [], alchContrats: [], alchAchats: [], alchCommandes: [], alchOk: false,
   params: { taux_taxe_commerce: '10', periode_label: 'semaine' },
 };
 

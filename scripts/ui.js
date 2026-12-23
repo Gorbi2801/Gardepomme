@@ -5,6 +5,7 @@ const RENDERERS = {};   // section → fonction de rendu (remplies par chaque mo
 
 async function loadData() {
   const [membres, commerces, lois, operations, impots, recettes, semaines, agrements, contrats, catalogue, params] = await Promise.all([
+    loadAlchimie(),   // ne bloque jamais le reste du livret (voir plus bas)
     apiList('gp_membres', 'prenom'),
     apiList('gp_commerces', 'nom'),
     apiList('gp_lois', 'ordre'),
@@ -16,7 +17,7 @@ async function loadData() {
     apiList('gp_contrats', 'created_at'),
     apiList('gp_catalogue', 'nom'),
     apiList('gp_parametres', 'cle'),
-  ]);
+  ]).then(r => r.slice(1));
   Object.assign(DB, { membres, commerces, lois, operations, impots, recettes, semaines, agrements, contrats, catalogue });
   params.forEach(p => { DB.params[p.cle] = p.valeur; });
 }
@@ -37,14 +38,35 @@ async function refreshAll() {
   } finally { setLoading(false); }
 }
 
+// Boutique d'Alchimie : chargée à part, pour que le livret reste utilisable si ses tables
+// n'existent pas encore (script supabase/sql/03_boutique_alchimie.sql pas encore exécuté).
+async function loadAlchimie() {
+  try {
+    const [stock, contrats, achats, commandes] = await Promise.all([
+      apiList('gp_alch_stock', 'nom'),
+      apiList('gp_alch_contrats', 'created_at'),
+      apiList('gp_alch_achats', 'date_achat', false),
+      apiList('gp_alch_commandes', 'created_at', false),
+    ]);
+    Object.assign(DB, { alchStock: stock, alchContrats: contrats, alchAchats: achats, alchCommandes: commandes, alchOk: true });
+  } catch (e) {
+    console.warn("[Gardepomme] Boutique d'Alchimie indisponible :", errMsg(e));
+    Object.assign(DB, { alchStock: [], alchContrats: [], alchAchats: [], alchCommandes: [], alchOk: false });
+  }
+}
+
 // Recharge les données puis ré-affiche la section courante (après une écriture)
 async function reload() { await loadData(); renderActive(); }
 
 function renderNav() {
   const nav = document.getElementById('nav');
+  let groupe = '';
   nav.innerHTML = Object.entries(SECTIONS).filter(([k]) => canSee(k)).map(([k, s]) => {
     const badge = navBadge(k);
-    return `<button class="nav-btn${k === activeSection ? ' active' : ''}" onclick="go('${k}')"${k === activeSection ? ' aria-current="page"' : ''}>
+    // Titre de séparation avant la première section d'un groupe (ex. « Boutique d'Alchimie »)
+    const sep = s.groupe && s.groupe !== groupe ? `<p class="nav-sep">${esc(s.groupe)}</p>` : '';
+    groupe = s.groupe || '';
+    return `${sep}<button class="nav-btn${k === activeSection ? ' active' : ''}" onclick="go('${k}')"${k === activeSection ? ' aria-current="page"' : ''}>
       <span>${esc(s.label)}</span>${badge ? `<span class="nav-badge">${badge}</span>` : ''}${canEdit(k) && s.editable ? '<span class="nav-pen" title="Tu peux modifier cette section">✎</span>' : ''}
     </button>`;
   }).join('');
