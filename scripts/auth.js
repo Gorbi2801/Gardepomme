@@ -1,14 +1,31 @@
 // ══════════════════════════════════════════════════════════════════════
-//  MODE INTENDANCE — mot de passe partagé, pas de comptes Supabase
-//  Le mot de passe est stocké dans config.js (généré par GitHub Actions)
-//  et jamais visible dans le repo.
+//  MODES DE MODIFICATION — mots de passe partagés, pas de comptes Supabase
+//  · Intendance : modifie tout le livret (mot de passe : secret GitHub INTENDANCEPASSWORD)
+//  · Alchimie   : modifie uniquement la Boutique d'Alchimie (secret GitHub ALCHIMIEPASSWORD)
+//  Les mots de passe sont écrits dans config.js par GitHub Actions, jamais dans le repo.
 // ══════════════════════════════════════════════════════════════════════
+const MODES = {
+  intendance: {
+    titre: 'Mode intendance', bouton: 'Intendance', actif: 'Mode intendance actif',
+    texte: 'Ce mode permet de modifier le livret. Réservé au baron et aux intendants.',
+    ok: 'Accéder au mode intendance', cle: 'intendancePassword', secret: 'INTENDANCEPASSWORD',
+  },
+  alchimie: {
+    titre: 'Mode alchimie', bouton: 'Alchimie', actif: 'Mode alchimie actif',
+    texte: "Ce mode permet de modifier uniquement la Boutique d'Alchimie (contrats, commandes, stock). Le reste du livret reste en lecture.",
+    ok: 'Accéder au mode alchimie', cle: 'alchimiePassword', secret: 'ALCHIMIEPASSWORD',
+  },
+};
 
-function openIntendance() {
+function openIntendance() { openConnexion('intendance'); }
+function openAlchimie() { openConnexion('alchimie'); }
+
+function openConnexion(mode) {
+  const m = MODES[mode];
+  if (!m) return;
   openModal({
-    title: 'Mode intendance',
-    body: `<p class="modal-text">Ce mode permet de modifier le livret.
-      Réservé au baron et aux intendants.</p>
+    title: m.titre,
+    body: `<p class="modal-text">${esc(m.texte)}</p>
       <div class="form-grid">
         <div class="field full">
           <label for="int-name">Votre nom (pour l'historique)</label>
@@ -19,27 +36,31 @@ function openIntendance() {
           <input id="int-pass" type="password" autocomplete="current-password">
         </div>
       </div>`,
-    okLabel: 'Accéder au mode intendance',
+    okLabel: m.ok,
     onOk: async () => {
       const name = document.getElementById('int-name').value.trim();
       const pass = document.getElementById('int-pass').value;
       if (!name) return modalError('Entrez votre nom.');
-      if (!CFG.intendancePassword) return modalError('Mot de passe non configuré (secret GitHub manquant).');
-      if (pass !== CFG.intendancePassword) return modalError('Mot de passe incorrect.');
+      if (!CFG[m.cle]) return modalError(`Mot de passe non configuré (secret GitHub ${m.secret} manquant).`);
+      if (pass !== CFG[m.cle]) return modalError('Mot de passe incorrect.');
       _editMode = true;
+      _mode = mode;
       _intendantName = name;
       try {
-        sessionStorage.setItem('gp_intendant', JSON.stringify({ name, ts: Date.now() }));
+        sessionStorage.setItem('gp_intendant', JSON.stringify({ name, ts: Date.now(), mode }));
       } catch (_) {}
-      toast(`Mode intendance activé. Bienvenue, ${name}.`);
+      toast(`${m.titre} activé. Bienvenue, ${name}.`);
       renderSessionUI();
       await refreshAll();
+      // En mode alchimie, on ouvre directement la boutique
+      if (mode === 'alchimie' && !ALCH_SECTIONS.includes(activeSection)) go('alch_commandes');
     },
   });
 }
 
 function quitIntendance() {
   _editMode = false;
+  _mode = '';
   _intendantName = '';
   try { sessionStorage.removeItem('gp_intendant'); } catch (_) {}
   renderSessionUI();
@@ -50,9 +71,10 @@ function loadSession() {
   try {
     const stored = sessionStorage.getItem('gp_intendant');
     if (stored) {
-      const { name, ts } = JSON.parse(stored);
+      const { name, ts, mode } = JSON.parse(stored);
       if (name && Date.now() - ts < 8 * 3600 * 1000) {
         _editMode = true;
+        _mode = mode === 'alchimie' ? 'alchimie' : 'intendance';   // anciennes sessions : intendance
         _intendantName = name;
       } else {
         sessionStorage.removeItem('gp_intendant');
@@ -66,12 +88,14 @@ function renderSessionUI() {
   const box = document.getElementById('session-box');
   document.body.classList.toggle('is-logged', _editMode);
   if (!_editMode) {
-    box.innerHTML = `<button class="btn btn-ghost" onclick="openIntendance()">
-      Intendance</button>`;
+    box.innerHTML = `<div class="session-btns">
+      <button class="btn btn-ghost" onclick="openIntendance()">${MODES.intendance.bouton}</button>
+      <button class="btn btn-ghost" onclick="openAlchimie()">${MODES.alchimie.bouton}</button>
+    </div>`;
   } else {
     box.innerHTML = `<div class="session-who">
         <strong>${esc(_intendantName)}</strong>
-        <em>Mode intendance actif</em>
+        <em>${(MODES[_mode] || MODES.intendance).actif}</em>
       </div>
       <button class="btn btn-ghost" onclick="quitIntendance()">Quitter</button>`;
   }

@@ -537,6 +537,10 @@ th.center { text-align: center; }
 .rg-compact .rg-signature .cr-footer { order:-1; flex-basis:100%; }
 .rg-compact .rg-sceau { width:78px; height:78px; }
 
+/* ── Boutons de connexion côte à côte (Intendance / Alchimie) ─────── */
+.session-btns { display: flex; gap: .5rem; }
+.session-btns .btn { flex: 1 1 0; justify-content: center; }
+
 /* ── Menu : titre de séparation d'un groupe de sections ───────────── */
 .nav-sep {
   margin: .9rem 1.2rem .25rem 1rem; padding-top: .8rem; border-top: 1px solid var(--ardoise-2);

@@ -53,7 +53,8 @@ function journalEntry(e, showTable) {
 
 // Bloc repliable en bas de chaque section
 function sectionHistory(tables) {
-  if (!isLogged()) return '';
+  // Visible seulement par ceux qui peuvent modifier la section (le mode alchimie ne voit que la boutique)
+  if (!isLogged() || !tables.some(t => canEdit(TABLE_SECTION[t]))) return '';
   return `<details class="history" data-tables="${tables.join(',')}" ontoggle="loadHistory(this)">
     <summary>Historique des modifications</summary>
     <div class="history-body"><p class="muted-text">Chargement…</p></div>

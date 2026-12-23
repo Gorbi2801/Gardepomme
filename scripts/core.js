@@ -1,9 +1,12 @@
 // ══════════════════════════════════════════════════════════════════════
 //  CŒUR — client Supabase, état, outils communs
 // ══════════════════════════════════════════════════════════════════════
-// Mode intendance — mot de passe partagé, modifié par auth.js
-let _editMode = false;
+// Modes de modification — mot de passe partagé, gérés par auth.js
+//   'intendance' : tout le livret ;  'alchimie' : uniquement la Boutique d'Alchimie
+let _editMode = false;     // vrai dans les deux modes
+let _mode = '';            // '' (lecture seule), 'intendance' ou 'alchimie'
 let _intendantName = '';
+const ALCH_SECTIONS = ['alch_commandes', 'alch_stock'];
 function currentAuthor() { return _intendantName || 'Intendance'; }
 
 const SECTIONS = {
@@ -78,11 +81,16 @@ function tauxTaxe() { return Math.max(0, num(DB.params.taux_taxe_commerce)); }
 
 // ── Droits ──────────────────────────────────────────────────────────
 function isLogged() { return _editMode; }
-function canEdit(section) { return _editMode; }
+function isIntendance() { return _editMode && _mode !== 'alchimie'; }
+function canEdit(section) {
+  if (!_editMode) return false;
+  if (_mode === 'alchimie') return ALCH_SECTIONS.includes(section);   // mode alchimie : la boutique seulement
+  return true;                                                         // mode intendance : tout
+}
 function canSee(section) {
   if (!SECTIONS[section]) return false;
   // Historique : réservé à Haldor, en mode intendance (même règle que les archives du Trésor)
-  if (section === 'journal') return isLogged() && currentAuthor() === 'Haldor';
+  if (section === 'journal') return isIntendance() && currentAuthor() === 'Haldor';
   return true;
 }
 
