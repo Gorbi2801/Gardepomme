@@ -3,7 +3,12 @@
 //  Deux types : Employé (salaire fixe hebdo) et Prestataire (paiement
 //  à la livraison, montant pré-rempli mais modifiable à chaque fois).
 // ══════════════════════════════════════════════════════════════════════
-const MEMBRE_CATEGORIES = ['Maison du Baron', 'Intendance', 'Garde', 'Employé', 'Prestataire'];
+const MEMBRE_CATEGORIES = ['Maison du Baron', 'Intendance', 'Garde', 'Compagnie Charbonnière',
+                           "Établi d'Alchimie", 'Auberge', 'Prestataire'];
+// Anciens noms de catégorie encore présents en base : affichés et filtrés sous leur nouveau nom,
+// et réécrits sous ce nom dès que la fiche est enregistrée.
+const CATEGORIES_RENOMMEES = { 'Employé': 'Compagnie Charbonnière' };
+function categorieMembre(m) { return CATEGORIES_RENOMMEES[m?.categorie] || m?.categorie || ''; }
 const MEMBRE_TYPES      = ['Employé', 'Prestataire'];
 const MEMBRE_STATUTS    = ['Actif', 'Absent', 'Congédié'];
 const RACES = ['Nordique', 'Impérial', 'Bréton', 'Rougegarde', 'Altmer', 'Bosmer', 'Dunmer', 'Orque', 'Khajiit', 'Argonien'];
@@ -17,7 +22,7 @@ const MEMBRE_FIELDS = [
   { key: 'fonction', label: 'Fonction / activité', type: 'datalist',
     options: ['Baron', 'Intendant', 'Capitaine de la garde', 'Sergent', 'Garde', 'Recrue',
               'Scribe', 'Servant', 'Palefrenier', 'Cuisinier', 'Charbonnier', 'Mineur',
-              'Bûcheron', 'Chasseur', 'Cueilleur'] },
+              'Bûcheron', 'Chasseur', 'Cueilleur', 'Alchimiste', 'Aubergiste'] },
   { key: 'race', label: 'Race', type: 'select', options: ['', ...RACES] },
   { key: 'salaire', label: 'Salaire / Prix par livraison (septims)', type: 'number',
     hint: 'Pour les prestataires : montant pré-rempli à chaque paiement, modifiable au moment du règlement.' },
@@ -100,15 +105,15 @@ RENDERERS.effectifs = () => {
                ${canEdit('effectifs') ? `onchange="togglePaiement('${m.id}', this.checked)"` : 'disabled'}>`
           : '<span class="muted-text">—</span>');
 
-    return `<tr data-s="${esc(norm([fullName(m), m.fonction, m.categorie, m.race, m.notes].join(' ')))}"
+    return `<tr data-s="${esc(norm([fullName(m), m.fonction, categorieMembre(m), m.race, m.notes].join(' ')))}"
                 data-type="${esc(m.type_membre || 'Employé')}"
-                data-cat="${esc(m.categorie)}"
+                data-cat="${esc(categorieMembre(m))}"
                 data-stat="${esc(m.statut)}"
                 class="${m.statut === 'Congédié' ? 'muted' : ''}">
       <td><strong>${esc(fullName(m))}</strong>
           <span class="pill" style="font-size:.8rem;margin-left:.3rem">${isP ? 'Prestataire' : 'Employé'}</span>
           ${m.notes ? `<span class="note-inline">${esc(m.notes)}</span>` : ''}</td>
-      <td>${esc(m.categorie)}</td>
+      <td>${esc(categorieMembre(m))}</td>
       <td>${esc(m.fonction || '—')}</td>
       <td>${esc(m.race || '—')}</td>
       <td data-sort="${esc(m.date_entree || '')}">${fmtDate(m.date_entree)}</td>
@@ -166,8 +171,13 @@ function filterMembres() {
 }
 
 function editMembre(id) {
-  const row = id ? DB.membres.find(m => m.id === id) : null;
-  openEditor({ table: 'gp_membres', section: 'effectifs', title: 'membre', fields: MEMBRE_FIELDS, row, after: reload });
+  const fiche = id ? DB.membres.find(m => m.id === id) : null;
+  const row = fiche ? { ...fiche, categorie: categorieMembre(fiche) } : null;
+  // Une catégorie inconnue de la liste reste proposée telle quelle, pour ne jamais être remplacée en silence.
+  const fields = row?.categorie && !MEMBRE_CATEGORIES.includes(row.categorie)
+    ? MEMBRE_FIELDS.map(f => f.key === 'categorie' ? { ...f, options: [row.categorie, ...MEMBRE_CATEGORIES] } : f)
+    : MEMBRE_FIELDS;
+  openEditor({ table: 'gp_membres', section: 'effectifs', title: 'membre', fields, row, after: reload });
 }
 function delMembre(id) {
   const m = DB.membres.find(x => x.id === id);
@@ -268,7 +278,7 @@ function verserPaie() {
   const payes = membresPayes().filter(m => !estPaye(m));
   if (!payes.length) return toast('Tous les employés sont déjà marqués payés cette période.', 'err');
   const total = payes.reduce((s, m) => s + num(m.salaire), 0);
-  const lignes = payes.map(m => `${fullName(m)} (${m.fonction || m.categorie}) : ${septims(m.salaire)}`);
+  const lignes = payes.map(m => `${fullName(m)} (${m.fonction || categorieMembre(m)}) : ${septims(m.salaire)}`);
   openModal({
     title: 'Verser la paie',
     wide: true,
