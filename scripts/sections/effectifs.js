@@ -37,7 +37,7 @@ function membresPayes()   { return DB.membres.filter(m => estEmploye(m) && m.sta
 function prestatairesActifs() { return DB.membres.filter(m => estPrestataire(m) && m.statut !== 'Congédié'); }
 function masseSalariale() { return membresPayes().reduce((s, m) => s + num(m.salaire), 0); }
 
-// ── Paiements hebdomadaires stockés en localStorage + cache mémoire ──
+// ── Paiement hebdomadaires stockés en localStorage + cache mémoire ──
 // Format : { [memberId]: operationId } — permet d'annuler en décochant
 const GP_SALAIRES_KEY = 'gp_salaires_current';
 let _salairesCache = null;
