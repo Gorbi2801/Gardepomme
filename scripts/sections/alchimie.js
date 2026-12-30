@@ -57,7 +57,7 @@ const alDepuisListe = liste => Object.fromEntries((Array.isArray(liste) ? liste 
 const alVersListe = d => Object.entries(d).filter(([, q]) => q).map(([item_id, quantite]) => ({ item_id, nom: alItem(item_id)?.nom || '', quantite: al2(quantite) }));
 
 // Applique des variations de stock ({ item_id: delta }) en base, article par article.
-// Renvoie ce qui a vraiment été appliqué (le stock ne descend jamais sous 0).
+// Renvoi ce qui a vraiment été appliqué (le stock ne descend jamais sous 0).
 // En cas d'erreur, ce qui avait déjà été appliqué est annulé avant de remonter l'erreur.
 async function alAppliquerStock(deltas) {
   const faits = {};
