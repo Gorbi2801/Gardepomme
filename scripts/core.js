@@ -2,11 +2,14 @@
 //  CŒUR — client Supabase, état, outils communs
 // ══════════════════════════════════════════════════════════════════════
 // Modes de modification — mot de passe partagé, gérés par auth.js
-//   'intendance' : tout le livret ;  'alchimie' : uniquement la Boutique d'Alchimie
-let _editMode = false;     // vrai dans les deux modes
-let _mode = '';            // '' (lecture seule), 'intendance' ou 'alchimie'
+//   'intendance' : tout le livret ;  les autres modes : uniquement les sections de leur boutique
+let _editMode = false;     // vrai dans tous les modes de modification
+let _mode = '';            // '' (lecture seule), 'intendance', 'alchimie' ou 'lapin'
 let _intendantName = '';
-const ALCH_SECTIONS = ['alch_commandes', 'alch_stock'];
+const MODE_SECTIONS = {
+  alchimie: ['alch_commandes', 'alch_stock'],
+  lapin:    ['lapin_commandes', 'lapin_stock', 'lapin_planning'],
+};
 function currentAuthor() { return _intendantName || 'Intendance'; }
 
 const SECTIONS = {
@@ -22,7 +25,10 @@ const SECTIONS = {
   journal:   { label: 'Historique' },
   // « groupe » : titre de séparation affiché dans le menu avant la première section du groupe
   alch_commandes: { label: 'Contrats & commandes', editable: true, groupe: "Boutique d'Alchimie" },
-  alch_stock:     { label: 'Stock & éventaire',    editable: true, groupe: "Boutique d'Alchimie" },
+  alch_stock:     { label: 'Stock & inventaire',   editable: true, groupe: "Boutique d'Alchimie" },
+  lapin_commandes: { label: 'Contrats & commandes', editable: true, groupe: 'Le Lapin des Brumes' },
+  lapin_stock:     { label: 'Inventaire',           editable: true, groupe: 'Le Lapin des Brumes' },
+  lapin_planning:  { label: 'Planning',             editable: true, groupe: 'Le Lapin des Brumes' },
 };
 
 const CFG = window.GardepommeConfig;
@@ -37,19 +43,32 @@ const TABLE_SECTION = {
   gp_operations: 'finances', gp_catalogue: 'finances',
   gp_impots: 'impots', gp_parametres: 'impots',
   gp_alch_stock: 'alch_stock', gp_alch_contrats: 'alch_commandes', gp_alch_achats: 'alch_commandes', gp_alch_commandes: 'alch_commandes',
+  gp_lapin_stock: 'lapin_stock', gp_lapin_contrats: 'lapin_commandes', gp_lapin_achats: 'lapin_commandes', gp_lapin_commandes: 'lapin_commandes',
+  gp_lapin_planning: 'lapin_planning',
 };
 const TABLE_LABEL = {
   gp_membres: 'Effectifs', gp_commerces: 'Commerces', gp_lois: 'Codex',
   gp_operations: 'Trésor', gp_catalogue: 'Catalogue',
   gp_impots: 'Impôts', gp_parametres: 'Paramètres',
   gp_alch_stock: 'Alchimie — stock', gp_alch_contrats: 'Alchimie — contrats', gp_alch_achats: 'Alchimie — achats', gp_alch_commandes: 'Alchimie — commandes',
+  gp_lapin_stock: 'Lapin des Brumes — stock', gp_lapin_contrats: 'Lapin des Brumes — contrats', gp_lapin_achats: 'Lapin des Brumes — achats',
+  gp_lapin_commandes: 'Lapin des Brumes — commandes', gp_lapin_planning: 'Lapin des Brumes — planning',
 };
+
+// Tables d'une boutique, d'après son identifiant ('alch' → gp_alch_stock, …)
+function tablesBoutique(id) {
+  return { stock: `gp_${id}_stock`, contrats: `gp_${id}_contrats`, achats: `gp_${id}_achats`, commandes: `gp_${id}_commandes`,
+           ajuster: `gp_${id}_ajuster` };   // ajuster : fonction de la base qui fait bouger une quantité en stock
+}
 
 // Données en mémoire, rechargées par section
 const DB = {
   membres: [], commerces: [], lois: [], operations: [], impots: [], recettes: [], semaines: [], agrements: [], contrats: [], catalogue: [],
-  // Boutique d'Alchimie (alchOk = false tant que le script SQL n'a pas été exécuté)
-  alchStock: [], alchContrats: [], alchAchats: [], alchCommandes: [], alchOk: false,
+  // Boutiques (ok = false tant que leurs tables n'ont pas pu être lues)
+  boutiques: {
+    alch:  { stock: [], contrats: [], achats: [], commandes: [], ok: false },
+    lapin: { stock: [], contrats: [], achats: [], commandes: [], ok: false, planning: [], planningOk: false },
+  },
   params: { taux_taxe_commerce: '10', periode_label: 'semaine' },
 };
 
@@ -81,11 +100,11 @@ function tauxTaxe() { return Math.max(0, num(DB.params.taux_taxe_commerce)); }
 
 // ── Droits ──────────────────────────────────────────────────────────
 function isLogged() { return _editMode; }
-function isIntendance() { return _editMode && _mode !== 'alchimie'; }
+function isIntendance() { return _editMode && !MODE_SECTIONS[_mode]; }
 function canEdit(section) {
   if (!_editMode) return false;
-  if (_mode === 'alchimie') return ALCH_SECTIONS.includes(section);   // mode alchimie : la boutique seulement
-  return true;                                                         // mode intendance : tout
+  if (MODE_SECTIONS[_mode]) return MODE_SECTIONS[_mode].includes(section);   // mode d'une boutique : ses sections seulement
+  return true;                                                               // mode intendance : tout
 }
 function canSee(section) {
   if (!SECTIONS[section]) return false;

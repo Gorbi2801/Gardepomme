@@ -2,6 +2,7 @@
 //  MODES DE MODIFICATION — mots de passe partagés, pas de comptes Supabase
 //  · Intendance : modifie tout le livret (mot de passe : secret GitHub INTENDANCEPASSWORD)
 //  · Alchimie   : modifie uniquement la Boutique d'Alchimie (secret GitHub ALCHIMIEPASSWORD)
+//  · Lapin      : modifie uniquement Le Lapin des Brumes (secret GitHub LAPINPASSWORD)
 //  Les mots de passe sont écrits dans config.js par GitHub Actions, jamais dans le repo.
 // ══════════════════════════════════════════════════════════════════════
 const MODES = {
@@ -15,10 +16,16 @@ const MODES = {
     texte: "Ce mode permet de modifier uniquement la Boutique d'Alchimie (contrats, commandes, stock). Le reste du livret reste en lecture.",
     ok: 'Accéder au mode alchimie', cle: 'alchimiePassword', secret: 'ALCHIMIEPASSWORD',
   },
+  lapin: {
+    titre: 'Mode Lapin des Brumes', bouton: 'Lapin', actif: 'Mode Lapin des Brumes actif',
+    texte: 'Ce mode permet de modifier uniquement Le Lapin des Brumes (contrats, commandes, inventaire, planning). Le reste du livret reste en lecture.',
+    ok: 'Accéder au mode Lapin', cle: 'lapinPassword', secret: 'LAPINPASSWORD',
+  },
 };
 
 function openIntendance() { openConnexion('intendance'); }
 function openAlchimie() { openConnexion('alchimie'); }
+function openLapin() { openConnexion('lapin'); }
 
 function openConnexion(mode) {
   const m = MODES[mode];
@@ -52,8 +59,9 @@ function openConnexion(mode) {
       toast(`${m.titre} activé. Bienvenue, ${name}.`);
       renderSessionUI();
       await refreshAll();
-      // En mode alchimie, on ouvre directement la boutique
-      if (mode === 'alchimie' && !ALCH_SECTIONS.includes(activeSection)) go('alch_commandes');
+      // Dans le mode d'une boutique, on ouvre directement cette boutique
+      const secs = MODE_SECTIONS[mode];
+      if (secs && !secs.includes(activeSection)) go(secs[0]);
     },
   });
 }
@@ -74,7 +82,7 @@ function loadSession() {
       const { name, ts, mode } = JSON.parse(stored);
       if (name && Date.now() - ts < 8 * 3600 * 1000) {
         _editMode = true;
-        _mode = mode === 'alchimie' ? 'alchimie' : 'intendance';   // anciennes sessions : intendance
+        _mode = MODE_SECTIONS[mode] ? mode : 'intendance';   // anciennes sessions : intendance
         _intendantName = name;
       } else {
         sessionStorage.removeItem('gp_intendant');
@@ -90,8 +98,9 @@ function renderSessionUI() {
   if (!_editMode) {
     box.innerHTML = `<p class="session-mode">Consultation libre</p>
     <div class="session-btns">
-      <button class="btn btn-ghost" onclick="openIntendance()">${MODES.intendance.bouton}</button>
+      <button class="btn btn-ghost large" onclick="openIntendance()">${MODES.intendance.bouton}</button>
       <button class="btn btn-ghost" onclick="openAlchimie()">${MODES.alchimie.bouton}</button>
+      <button class="btn btn-ghost" onclick="openLapin()">${MODES.lapin.bouton}</button>
     </div>`;
   } else {
     box.innerHTML = `<div class="session-who">

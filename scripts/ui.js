@@ -5,7 +5,8 @@ const RENDERERS = {};   // section → fonction de rendu (remplies par chaque mo
 
 async function loadData() {
   const [membres, commerces, lois, operations, impots, recettes, semaines, agrements, contrats, catalogue, params] = await Promise.all([
-    loadAlchimie(),   // ne bloque jamais le reste du livret (voir plus bas)
+    // Les boutiques ne bloquent jamais le reste du livret (voir plus bas)
+    Promise.all([loadBoutique('alch'), loadBoutique('lapin'), loadPlanningLapin()]),
     apiList('gp_membres', 'prenom'),
     apiList('gp_commerces', 'nom'),
     apiList('gp_lois', 'ordre'),
@@ -38,20 +39,29 @@ async function refreshAll() {
   } finally { setLoading(false); }
 }
 
-// Boutique d'Alchimie : chargée à part, pour que le livret reste utilisable si ses tables
-// n'existent pas encore (script supabase/sql/03_boutique_alchimie.sql pas encore exécuté).
-async function loadAlchimie() {
+// Boutiques : chargées à part, pour que le livret reste utilisable si les tables de l'une d'elles manquent.
+// Les données sont rangées dans DB.boutiques[id], sans jamais remplacer l'objet (boutique.js garde une référence dessus).
+async function loadBoutique(id) {
+  const t = tablesBoutique(id), d = DB.boutiques[id];
   try {
     const [stock, contrats, achats, commandes] = await Promise.all([
-      apiList('gp_alch_stock', 'nom'),
-      apiList('gp_alch_contrats', 'created_at'),
-      apiList('gp_alch_achats', 'date_achat', false),
-      apiList('gp_alch_commandes', 'created_at', false),
+      apiList(t.stock, 'nom'),
+      apiList(t.contrats, 'created_at'),
+      apiList(t.achats, 'date_achat', false),
+      apiList(t.commandes, 'created_at', false),
     ]);
-    Object.assign(DB, { alchStock: stock, alchContrats: contrats, alchAchats: achats, alchCommandes: commandes, alchOk: true });
+    Object.assign(d, { stock, contrats, achats, commandes, ok: true });
   } catch (e) {
-    console.warn("[Gardepomme] Boutique d'Alchimie indisponible :", errMsg(e));
-    Object.assign(DB, { alchStock: [], alchContrats: [], alchAchats: [], alchCommandes: [], alchOk: false });
+    console.warn(`[Gardepomme] Boutique « ${id} » indisponible :`, errMsg(e));
+    Object.assign(d, { stock: [], contrats: [], achats: [], commandes: [], ok: false });
+  }
+}
+async function loadPlanningLapin() {
+  const d = DB.boutiques.lapin;
+  try { Object.assign(d, { planning: await apiList('gp_lapin_planning', 'date_jour'), planningOk: true }); }
+  catch (e) {
+    console.warn('[Gardepomme] Planning du Lapin des Brumes indisponible :', errMsg(e));
+    Object.assign(d, { planning: [], planningOk: false });
   }
 }
 
@@ -72,6 +82,9 @@ const NAV_ICONS = {
   journal:   '<circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3.5 2"/>',
   alch_commandes: '<path d="M20 3.5C12 4.5 7 9.5 5 19M20 3.5c-1 6-5 10.5-11 11.5M4 20.5l2-2"/>',
   alch_stock:     '<path d="M9 3h6M10 3v6l-5 9a2 2 0 0 0 1.7 3h10.6a2 2 0 0 0 1.7-3l-5-9V3M7.4 15h9.2"/>',
+  lapin_commandes: '<path d="M20 3.5C12 4.5 7 9.5 5 19M20 3.5c-1 6-5 10.5-11 11.5M4 20.5l2-2"/>',
+  lapin_stock:     '<path d="M5.5 8h10v11a1.5 1.5 0 0 1-1.5 1.5H7A1.5 1.5 0 0 1 5.5 19zM15.5 10.5H18a2 2 0 0 1 2 2v2.5a2 2 0 0 1-2 2h-2.5M9 11.5v5.5M12 11.5v5.5M5.5 8C4.6 5.5 6.6 4 8.3 4.8 9.2 3 12 3 12.8 4.8c1.9-.6 3.4 1 2.7 3.2"/>',
+  lapin_planning:  '<path d="M4 6h16v14H4zM4 10.5h16M8.5 3.5V8M15.5 3.5V8"/><path d="M8 14h2.5M13.5 14H16M8 17h2.5"/>',
 };
 function navIcon(k) {
   return `<svg class="nav-ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${NAV_ICONS[k] || NAV_ICONS.accueil}</svg>`;
@@ -79,32 +92,41 @@ function navIcon(k) {
 
 function renderNav() {
   const nav = document.getElementById('nav');
+  const haut = nav.scrollTop;
   let groupe = '';
   nav.innerHTML = Object.entries(SECTIONS).filter(([k]) => canSee(k)).map(([k, s]) => {
     const badge = navBadge(k);
-    // Titre de séparation avant la première section d'un groupe (ex. « Boutique d'Alchimie »)
+    // Titre de séparation avant la première section d'un groupe (ex. « Le Lapin des Brumes »)
     const sep = s.groupe && s.groupe !== groupe ? `<p class="nav-sep">${esc(s.groupe)}</p>` : '';
     groupe = s.groupe || '';
     return `${sep}<button class="nav-btn${k === activeSection ? ' active' : ''}" onclick="go('${k}')"${k === activeSection ? ' aria-current="page"' : ''}>
       ${navIcon(k)}<span>${esc(s.label)}</span>${badge ? `<span class="nav-badge">${badge}</span>` : ''}${canEdit(k) && s.editable ? '<span class="nav-pen" title="Tu peux modifier cette section">✎</span>' : ''}
     </button>`;
   }).join('');
-  // Sur téléphone, les signets défilent sur le côté : on amène celui de la page ouverte au milieu
   ajusterCouverture();
   const actif = nav.querySelector('.nav-btn.active');
+  // Menu plus haut que l'écran : on garde la position, en s'assurant que la page ouverte reste visible
+  if (actif && nav.scrollHeight > nav.clientHeight + 1) {
+    const y = actif.offsetTop - nav.offsetTop, marge = 44;
+    nav.scrollTop = Math.max(Math.min(haut, y - marge), y + actif.offsetHeight + marge - nav.clientHeight);
+  }
+  // Sur téléphone, les signets défilent sur le côté : on amène celui de la page ouverte au milieu
   if (actif && nav.scrollWidth > nav.clientWidth + 1) {
     nav.scrollLeft = actif.offsetLeft - nav.offsetLeft - (nav.clientWidth - actif.offsetWidth) / 2;
   }
 }
 
-// Sur un écran d'ordinateur peu haut, le menu ne tient pas dans la couverture : la liste des sections
-// défile alors (sinon tout reste fixe et le signet de la page ouverte dépasse sur le livre)
+// Sur un écran d'ordinateur peu haut, le menu ne tient pas dans la couverture : on resserre d'abord les lignes,
+// puis, si ça ne suffit pas, la liste des sections défile (sinon tout reste fixe et le signet de la page
+// ouverte dépasse sur le livre)
 function ajusterCouverture() {
   const c = document.querySelector('.couverture');
   if (!c) return;
-  c.classList.remove('defile');
+  c.classList.remove('serre', 'defile');
   if (window.matchMedia?.('(max-width: 800px)').matches) return;
-  if (c.scrollHeight > c.clientHeight + 1) c.classList.add('defile');
+  const deborde = () => c.scrollHeight > c.clientHeight + 1;
+  if (deborde()) c.classList.add('serre');
+  if (deborde()) c.classList.add('defile');
 }
 let _couvRaf = 0;
 window.addEventListener('resize', () => { cancelAnimationFrame(_couvRaf); _couvRaf = requestAnimationFrame(ajusterCouverture); });
@@ -144,11 +166,11 @@ function renderActive() {
   if (after) after();
 }
 
-// En-tête courant de chaque page du registre : date du jour, titre, numéro de folio (fixe par section)
+// En-tête courant de chaque page du registre : date du jour, titre (ou nom de la boutique), numéro de folio (fixe par section)
 const ROMAINS = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII', 'XIII', 'XIV', 'XV', 'XVI', 'XVII', 'XVIII', 'XIX', 'XX'];
 function folioHead() {
   const n = Object.keys(SECTIONS).indexOf(activeSection);
-  return `<p class="folio"><span>${fmtDate(today())}</span><span class="folio-titre">Registre de la baronnie de Gardepomme</span><span>Folio ${ROMAINS[n] || n + 1}</span></p>`;
+  return `<p class="folio"><span>${fmtDate(today())}</span><span class="folio-titre">${esc(SECTIONS[activeSection]?.groupe || 'Registre de la baronnie de Gardepomme')}</span><span>Folio ${ROMAINS[n] || n + 1}</span></p>`;
 }
 
 function sectionHead(title, lead) {

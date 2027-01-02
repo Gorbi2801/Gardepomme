@@ -84,7 +84,7 @@ code { font-family: var(--font); background: var(--neige); padding: 0 .3em; bord
 .nav-pen { margin-left: auto; font-size: .85rem; color: var(--or); }
 .nav-btn.active .nav-pen { color: #FBF3E2; }
 .nav-badge + .nav-pen { margin-left: .3rem; }
-.nav-sep {   /* titre de séparation d'un groupe (« Boutique d'Alchimie ») */
+.nav-sep {   /* titre de séparation d'un groupe (ex. « Le Lapin des Brumes ») */
   display: flex; align-items: center; gap: .6rem; margin: .8rem 1.5rem .2rem .9rem;
   font-family: var(--font-sc); font-weight: 500; font-size: .86rem; letter-spacing: .13em; color: #D2B46C;
 }
@@ -101,8 +101,9 @@ code { font-family: var(--font); background: var(--neige); padding: 0 .3em; bord
   background: none; color: #E8D6A8; font-family: var(--font-sc); font-weight: 500; font-size: .95rem; letter-spacing: .03em;
 }
 .session-box .btn-ghost:hover { background: rgba(201, 162, 78, .14); }
-.session-btns { display: flex; gap: .5rem; }
+.session-btns { display: flex; flex-wrap: wrap; gap: .5rem; }
 .session-btns .btn { flex: 1 1 0; }
+.session-btns .btn.large { flex-basis: 100%; }   /* Intendance sur toute la largeur, les boutiques en dessous */
 
 /* ── Le livre : page de vélin, tranche, ombre de reliure, marge rouge ── */
 .livre {
@@ -403,7 +404,15 @@ body.is-loading .loading-bar { width: 70%; transition: width 4s cubic-bezier(.1,
   .codex { grid-template-columns: 1fr; }
   .codex-index { position: static; max-height: none; }
 }
-/* Écran d'ordinateur peu haut (classe posée par ajusterCouverture) : seule la liste des sections
+/* Écran d'ordinateur peu haut (classes posées par ajusterCouverture) : d'abord un menu plus serré… */
+.couverture.serre { gap: 9px; padding: 15px 0 14px; }
+.couverture.serre .brand { gap: .1rem; }
+.couverture.serre .brand img { width: 62px; height: 62px; }
+.couverture.serre .brand-orne { display: none; }
+.couverture.serre .nav { gap: 1px; }
+.couverture.serre .nav-btn { min-height: 31px; padding-top: 2px; padding-bottom: 2px; }
+.couverture.serre .nav-sep { margin-top: .4rem; margin-bottom: 0; }
+/* …puis, si ça ne suffit pas : seule la liste des sections
    défile, le sceau et les boutons de session restent visibles ; le signet reste alors dans le cuir */
 .couverture.defile .nav {
   flex: 1 1 auto; min-height: 0; overflow-y: auto; padding-right: 4px; padding-bottom: 22px;
@@ -667,7 +676,7 @@ th.center { text-align: center; }
 .rg-compact .rg-signature .cr-footer { order:-1; flex-basis:100%; }
 .rg-compact .rg-sceau { width:78px; height:78px; }
 
-/* ── Boutique d'Alchimie ──────────────────────────────────────────── */
+/* ── Boutiques (Alchimie, Lapin des Brumes) ───────────────────────── */
 /* Sur téléphone, un tableau large défile dans son cadre au lieu d'élargir tout l'écran
    (position: relative garde aussi les libellés invisibles .sr-only des en-têtes dans ce cadre) */
 .page, .codex > * { min-width: 0; }
@@ -703,4 +712,40 @@ th.center { text-align: center; }
   .al-ligne { flex-wrap: wrap; padding-bottom: .5rem; border-bottom: 1px dashed var(--filet); }
   .al-ligne .al-item, .al-ligne .al-nom { flex: 1 1 100%; }
   .al-ligne .al-qte, .al-ligne .al-prix { flex: 1 1 0; width: auto; }
+}
+
+/* ── Planning du Lapin des Brumes : une ligne de registre par jour ── */
+.pl-semaine { border-top: 2px solid var(--encre); }
+.pl-jour {
+  position: relative; display: grid; grid-template-columns: 9.5rem minmax(0, 1fr) 30px; gap: 0 1rem; align-items: start;
+  padding: .7rem .4rem; border-bottom: 1px solid var(--filet);
+}
+.pl-jour.auj { background: var(--neige); }
+.pl-jour h4 { font-family: var(--font-sc); font-weight: 700; font-size: 1.08rem; line-height: 1.35; }
+.pl-jour h4 small { display: block; font-family: var(--font); font-weight: 400; font-size: .92rem; color: var(--encre-2); }
+.pl-jour.auj h4 > span { color: var(--pomme); }
+.pl-jour ul { list-style: none; display: grid; gap: .5rem; }
+.pl-vide { padding-top: .1rem; }
+.pl-plus { font-size: 1.25rem; line-height: 1; }
+.pl-creneau { display: grid; grid-template-columns: 7.2rem minmax(0, 1fr) auto; gap: 0 .9rem; align-items: start; padding-left: .7rem; border-left: 3px solid var(--filet-2); }
+.pl-service { border-left-color: var(--verger); }
+.pl-soiree { border-left-color: var(--pomme); }
+.pl-reservation { border-left-color: var(--laiton); }
+.pl-livraison, .pl-commande { border-left-color: var(--encre-2); }
+.pl-heure { font-variant-numeric: tabular-nums lining-nums; white-space: nowrap; }
+.pl-genre { margin-left: .35rem; font-size: .9rem; font-style: italic; color: var(--encre-2); white-space: nowrap; }
+.pl-genre.al-bas { color: var(--pomme); }
+.pl-quoi { overflow-wrap: anywhere; }
+.pl-quoi p { font-size: .95rem; color: var(--encre-2); }
+.pl-notes { font-style: italic; white-space: pre-line; }
+.pl-actions { display: flex; }
+.pl-actions .icon-btn { display: inline-flex; align-items: center; justify-content: center; }
+@media (max-width: 800px) {
+  .pl-jour { grid-template-columns: minmax(0, 1fr) 44px; gap: .45rem .5rem; }
+  .pl-jour > ul, .pl-jour > p { grid-column: 1 / -1; grid-row: 2; }
+  .pl-jour h4 small { display: inline; margin-left: .5rem; }
+  .pl-creneau { grid-template-columns: minmax(0, 1fr) auto; }
+  .pl-heure { grid-column: 1 / -1; font-weight: 500; }
+  .pl-heure:empty { display: none; }
+  .pl-plus, .pl-actions .icon-btn { width: 44px; height: 44px; }
 }

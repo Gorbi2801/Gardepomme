@@ -37,11 +37,13 @@ jobs:
           AUTH_EMAIL_DOMAIN: ${{ secrets.AUTHEMAILDOMAIN }}
           INTENDANCE_PASSWORD: ${{ secrets.INTENDANCEPASSWORD }}
           ALCHIMIE_PASSWORD: ${{ secrets.ALCHIMIEPASSWORD }}
+          LAPIN_PASSWORD: ${{ secrets.LAPINPASSWORD }}
         run: |
           test -n "$SUPABASE_URL" || { echo "Secret SUPABASEURL manquant"; exit 1; }
           test -n "$SUPABASE_KEY" || { echo "Secret SUPABASEKEY manquant"; exit 1; }
           test -n "$INTENDANCE_PASSWORD" || { echo "Secret INTENDANCEPASSWORD manquant"; exit 1; }
           test -n "$ALCHIMIE_PASSWORD" || echo "Avertissement : secret ALCHIMIEPASSWORD absent, le mode alchimie sera désactivé"
+          test -n "$LAPIN_PASSWORD" || echo "Avertissement : secret LAPINPASSWORD absent, le mode Lapin des Brumes sera désactivé"
           node <<'NODE'
           const fs = require('fs');
           const config = {
@@ -50,6 +52,7 @@ jobs:
             authEmailDomain: process.env.AUTH_EMAIL_DOMAIN || 'gardepomme.invalid',
             intendancePassword: process.env.INTENDANCE_PASSWORD,
             alchimiePassword: process.env.ALCHIMIE_PASSWORD || '',
+            lapinPassword: process.env.LAPIN_PASSWORD || '',
           };
           fs.writeFileSync('site/scripts/config.js',
             `window.GardepommeConfig = Object.freeze(${JSON.stringify(config, null, 2)});\n`);
